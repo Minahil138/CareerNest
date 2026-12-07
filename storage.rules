@@ -1,0 +1,71 @@
+rules_version = '2';
+service firebase.storage {
+  match /b/{bucket}/o {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function isEmployer() {
+      return signedIn()
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'employer'
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function isStudent() {
+      return signedIn()
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'student'
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function employerOwnsApplication(studentId, jobId) {
+      return isEmployer()
+        && firestore.exists(/databases/(default)/documents/applications/$(jobId + '_' + studentId))
+        && firestore.get(/databases/(default)/documents/jobs/$(jobId)).data.employerId == request.auth.uid;
+    }
+
+    function validResumeUpload() {
+      return request.resource != null
+        && request.resource.size < 5 * 1024 * 1024
+        && request.resource.contentType.matches('application/pdf|application/vnd.openxmlformats-officedocument.wordprocessingml.document');
+    }
+
+    match /resumes/{studentId}/profile/{fileName} {
+      allow read: if signedIn() && (request.auth.uid == studentId || isAdmin());
+      allow write: if signedIn()
+        && isStudent()
+        && request.auth.uid == studentId
+        && (request.resource == null || validResumeUpload());
+    }
+
+    match /resumes/{studentId}/applications/{jobId}/{fileName} {
+      allow read: if signedIn()
+        && (request.auth.uid == studentId || isAdmin() || employerOwnsApplication(studentId, jobId));
+      allow write: if signedIn()
+        && isStudent()
+        && request.auth.uid == studentId
+        && (request.resource == null || validResumeUpload())
+        && firestore.get(/databases/(default)/documents/jobs/$(jobId)).data.status == 'approved';
+    }
+
+    match /company-logos/{employerId}/{fileName} {
+      allow read: if true;
+      allow write: if signedIn()
+        && request.auth.uid == employerId
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/png|image/jpeg|image/webp');
+    }
+
+    match /profile-pictures/{userId}/{fileName} {
+      allow read: if signedIn() && (request.auth.uid == userId || isAdmin());
+      allow write: if signedIn()
+        && request.auth.uid == userId
+        && request.resource != null
+        && request.resource.size < 2 * 1024 * 1024
+        && request.resource.contentType.matches('image/png|image/jpeg|image/webp');
+    }
+  }
+}

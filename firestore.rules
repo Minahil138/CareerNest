@@ -1,0 +1,207 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return signedIn() && request.auth.token.admin == true;
+    }
+
+    function userRecord(uid) {
+      return get(/databases/$(database)/documents/users/$(uid)).data;
+    }
+
+    function isActiveStudent() {
+      return signedIn()
+        && userRecord(request.auth.uid).role == 'student'
+        && userRecord(request.auth.uid).status == 'active';
+    }
+
+    function isActiveEmployer() {
+      return signedIn()
+        && userRecord(request.auth.uid).role == 'employer'
+        && userRecord(request.auth.uid).status == 'active';
+    }
+
+    function isActiveEmployerAfter() {
+      return signedIn()
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'employer'
+        && getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.status == 'active';
+    }
+
+    function ownsJob(jobId) {
+      return isActiveEmployer()
+        && get(/databases/$(database)/documents/jobs/$(jobId)).data.employerId == request.auth.uid;
+    }
+
+    function publicJob(job) {
+      return job.status == 'approved';
+    }
+
+    function validEmployerJob(job) {
+      return job.kind == 'employer'
+        && job.status == 'pending'
+        && job.title is string
+        && job.title.size() >= 3
+        && job.title.size() <= 140
+        && job.company is string
+        && job.company.size() >= 2
+        && job.description is string
+        && job.description.size() >= 20
+        && job.description.size() <= 6000
+        && job.location is string
+        && job.location.size() > 0
+        && job.type in ['Internship', 'Full-time', 'Part-time', 'Contract']
+        && job.category is string
+        && job.applicationUrl is string
+        && job.applicationUrl.matches('https://.*')
+        && job.sourceUrl is string
+        && job.sourceUrl.matches('https://.*')
+        && job.skills is list
+        && job.responsibilities is list
+        && job.requirements is list
+        && job.qualifications is list
+        && job.keys().hasOnly([
+          'title', 'company', 'companyInitial', 'companyDescription',
+          'companyWebsite', 'companyLogoUrl', 'description', 'responsibilities',
+          'requirements', 'skills', 'qualifications', 'location', 'type',
+          'category', 'salary', 'deadline', 'applicationUrl', 'sourceUrl',
+          'status', 'kind', 'employerId', 'createdAt', 'updatedAt'
+        ]);
+    }
+
+    match /users/{uid} {
+      allow create: if signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.uid == uid
+        && request.resource.data.email == request.auth.token.email
+        && request.resource.data.role in ['student', 'employer']
+        && request.resource.data.status == 'active'
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'status', 'phone',
+          'education', 'skills', 'interests', 'createdAt', 'updatedAt'
+        ]);
+      allow read: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow update: if isAdmin() || (
+        signedIn()
+        && request.auth.uid == uid
+        && request.resource.data.role == resource.data.role
+        && request.resource.data.status == resource.data.status
+        && request.resource.data.uid == resource.data.uid
+        && request.resource.data.email == resource.data.email
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.keys().hasOnly([
+          'uid', 'email', 'displayName', 'role', 'status', 'phone',
+          'education', 'skills', 'interests', 'createdAt', 'updatedAt',
+          'resumePath', 'photoURL'
+        ])
+      );
+      allow delete: if isAdmin();
+
+      match /savedJobs/{jobId} {
+        allow read: if isAdmin() || (isActiveStudent() && request.auth.uid == uid);
+        allow create: if isActiveStudent()
+          && request.auth.uid == uid
+          && get(/databases/$(database)/documents/jobs/$(jobId)).data.status == 'approved';
+        allow delete: if isAdmin() || (isActiveStudent() && request.auth.uid == uid);
+        allow update: if false;
+      }
+    }
+
+    match /companies/{uid} {
+      allow read: if isAdmin()
+        || (signedIn() && request.auth.uid == uid)
+        || resource.data.isPublic == true;
+      allow create: if isActiveEmployerAfter()
+        && request.auth.uid == uid
+        && request.resource.data.ownerId == uid
+        && request.resource.data.keys().hasOnly([
+          'ownerId', 'name', 'description', 'industry', 'website',
+          'location', 'contactEmail', 'logoPath', 'logoUrl', 'isPublic', 'updatedAt'
+        ]);
+      allow update: if isAdmin() || (
+        isActiveEmployer()
+        && request.auth.uid == uid
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.keys().hasOnly([
+          'ownerId', 'name', 'description', 'industry', 'website',
+          'location', 'contactEmail', 'logoPath', 'logoUrl', 'isPublic', 'updatedAt'
+        ])
+      );
+      allow delete: if isAdmin();
+    }
+
+    match /jobs/{jobId} {
+      allow read: if isAdmin()
+        || publicJob(resource.data)
+        || (isActiveEmployer() && resource.data.employerId == request.auth.uid);
+      allow create: if isActiveEmployer()
+        && request.resource.data.employerId == request.auth.uid
+        && validEmployerJob(request.resource.data);
+      allow update: if isAdmin() || (
+        isActiveEmployer()
+        && resource.data.kind == 'employer'
+        && resource.data.employerId == request.auth.uid
+        && request.resource.data.employerId == request.auth.uid
+        && validEmployerJob(request.resource.data)
+      );
+      allow delete: if isAdmin()
+        || (isActiveEmployer()
+          && resource.data.kind == 'employer'
+          && resource.data.employerId == request.auth.uid);
+    }
+
+    match /applications/{applicationId} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.studentId == request.auth.uid)
+        || (isActiveStudent() && applicationId.matches('.*_' + request.auth.uid))
+        || (isActiveEmployer() && resource.data.employerId == request.auth.uid);
+      allow create: if isActiveStudent()
+        && request.resource.data.studentId == request.auth.uid
+        && applicationId == request.resource.data.jobId + '_' + request.auth.uid
+        && get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.status == 'approved'
+        && request.resource.data.employerId == get(/databases/$(database)/documents/jobs/$(request.resource.data.jobId)).data.employerId
+        && request.resource.data.status == 'applied'
+        && request.resource.data.keys().hasOnly([
+          'jobId', 'studentId', 'employerId', 'jobTitle', 'company',
+          'studentName', 'studentEmail', 'resumePath', 'status',
+          'createdAt', 'updatedAt'
+        ]);
+      allow update: if isAdmin() || (
+        ownsJob(resource.data.jobId)
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'employerNotes', 'updatedAt'
+        ])
+        && request.resource.data.status in [
+          'under-review', 'shortlisted', 'rejected', 'accepted'
+        ]
+      );
+      allow delete: if isAdmin()
+        || (isActiveStudent() && resource.data.studentId == request.auth.uid);
+    }
+
+    match /categories/{categoryId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /settings/{settingId} {
+      allow read: if true;
+      allow create, update, delete: if isAdmin();
+    }
+
+    match /reports/{reportId} {
+      allow create: if signedIn()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.status == 'open'
+        && request.resource.data.keys().hasOnly([
+          'reporterId', 'jobId', 'reason', 'details', 'status', 'createdAt'
+        ]);
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.reporterId == request.auth.uid);
+      allow update, delete: if isAdmin();
+    }
+  }
+}

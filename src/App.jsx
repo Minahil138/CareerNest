@@ -1,55 +1,120 @@
 
-import { useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import OpportunityBoard from "./OpportunityBoard";
 import Jobs from "./Jobs";
 import Careers from "./Careers";
 import About from "./About";
+import AuthPage from "./AuthPage";
+import Dashboard from "./Dashboard";
+import JobDetails from "./JobDetails";
+import { AuthProvider } from "./AuthContext";
+import { useAuth } from "./useAuth";
+import { useJobs } from "./useJobs";
 import "./App.css";
 
-const featuredJobs = [
-  {
-    company: "TechNova",
-    role: "Frontend Developer Intern",
-    type: "Internship",
-    location: "Remote",
-    salary: "Paid",
-    initials: "T",
-    color: "mint",
-  },
-  {
-    company: "PixelCraft",
-    role: "UI/UX Design Intern",
-    type: "Internship",
-    location: "Islamabad, Pakistan",
-    salary: "Paid",
-    initials: "P",
-    color: "peach",
-  },
-  {
-    company: "DataSphere",
-    role: "Junior Data Analyst",
-    type: "Full-time",
-    location: "Hybrid",
-    salary: "Entry level",
-    initials: "D",
-    color: "lavender",
-  },
-];
-
 const categories = [
-  { icon: "⌘", name: "Software Development", count: "120+ opportunities" },
-  { icon: "✳", name: "UI/UX Design", count: "85+ opportunities" },
-  { icon: "▤", name: "Data & AI", count: "96+ opportunities" },
-  { icon: "↗", name: "Marketing", count: "70+ opportunities" },
+  { icon: "⌘", name: "Software Development", count: "Explore current roles" },
+  { icon: "✳", name: "UI/UX Design", count: "Explore current roles" },
+  { icon: "▤", name: "Data & AI", count: "Explore current roles" },
+  { icon: "↗", name: "Marketing", count: "Explore current roles" },
 ];
 
-function App() {
-  const [currentPage, setCurrentPage] = useState("home");
+function readRoute() {
+  const segments = window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+  if (!segments.length) return { page: "home", jobId: null };
+  if (segments[0] === "jobs" && segments[1]) {
+    return { page: "job-details", jobId: decodeURIComponent(segments[1]) };
+  }
+  if (segments[0] === "admin" && segments[1] === "login") return { page: "admin-login", jobId: null };
+  if (segments[0] === "admin" && segments[1] === "dashboard") return { page: "admin-dashboard", jobId: null };
+  if (segments[0] === "student" && segments[1] === "dashboard") return { page: "student-dashboard", jobId: null };
+  if (segments[0] === "employer" && segments[1] === "dashboard") return { page: "employer-dashboard", jobId: null };
+  return { page: segments[0], jobId: null };
+}
 
-  const navigateTo = (page) => {
+function CareerNestApp() {
+  const initialRoute = readRoute();
+  const [currentPage, setCurrentPage] = useState(initialRoute.page);
+  const [selectedJobId, setSelectedJobId] = useState(initialRoute.jobId);
+  const { user, role, loading: authLoading, logout } = useAuth();
+  const { jobs: opportunities } = useJobs();
+  const featuredJobs = opportunities.slice(0, 3).map((job, index) => ({
+    id: job.id,
+    company: job.company,
+    role: job.title,
+    type: job.type,
+    location: job.location,
+    salary: job.salary || "See posting",
+    initials: job.companyInitial,
+    color: ["mint", "peach", "lavender"][index],
+  }));
+
+  const navigateTo = useCallback((page, value = null) => {
+    const paths = {
+      home: "",
+      jobs: "jobs",
+      careers: "careers",
+      about: "about",
+      login: "login",
+      register: "register",
+      "admin-login": "admin/login",
+      "admin-dashboard": "admin/dashboard",
+      "student-dashboard": "student/dashboard",
+      "employer-dashboard": "employer/dashboard",
+    };
+    const path = page === "job-details" ? `jobs/${encodeURIComponent(value || "")}` : paths[page];
+    if (path === undefined) return;
+    window.history.pushState({}, "", `#/${path}`);
     setCurrentPage(page);
+    if (page === "job-details") setSelectedJobId(value);
     window.scrollTo({ top: 0, behavior: "smooth" });
-  };
+  }, []);
+
+  useEffect(() => {
+    const handleLocationChange = () => {
+      const route = readRoute();
+      setCurrentPage(route.page);
+      setSelectedJobId(route.jobId);
+    };
+    window.addEventListener("popstate", handleLocationChange);
+    window.addEventListener("hashchange", handleLocationChange);
+    return () => {
+      window.removeEventListener("popstate", handleLocationChange);
+      window.removeEventListener("hashchange", handleLocationChange);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (authLoading) return;
+    const dashboardRole = {
+      "student-dashboard": "student",
+      "employer-dashboard": "employer",
+      "admin-dashboard": "admin",
+    }[currentPage];
+    if (!dashboardRole) return;
+    if (!user) {
+      navigateTo(dashboardRole === "admin" ? "admin-login" : "login");
+    } else if (role && role !== dashboardRole) {
+      const correctPage = {
+        student: "student-dashboard",
+        employer: "employer-dashboard",
+        admin: "admin-dashboard",
+      }[role];
+      if (correctPage) navigateTo(correctPage);
+    }
+  }, [currentPage, user, role, authLoading, navigateTo]);
+
+  if (currentPage === "login" || currentPage === "register" || currentPage === "admin-login") {
+    return <AuthPage page={currentPage} onNavigate={navigateTo} />;
+  }
+
+  if (["student-dashboard", "employer-dashboard", "admin-dashboard"].includes(currentPage)) {
+    return <Dashboard page={currentPage} onNavigate={navigateTo} />;
+  }
+
+  if (currentPage === "job-details") {
+    return <JobDetails jobId={selectedJobId} onNavigate={navigateTo} />;
+  }
 
   // Render the selected page without changing the existing homepage.
   if (currentPage === "jobs") {
@@ -125,22 +190,14 @@ function App() {
         </nav>
 
         <div className="nav-actions">
-          <button
-            className="login-button"
-            type="button"
-            onClick={() => {
-              window.alert(
-                "The login page has not been created yet."
-              );
-            }}
-          >
-            Log in
+          <button className="login-button" type="button" onClick={() => navigateTo(user && role ? `${role}-dashboard` : "login")}>
+            {user ? "My dashboard" : "Log in"}
           </button>
 
           <button
             className="primary-button nav-cta"
             type="button"
-            onClick={() => navigateTo("jobs")}
+            onClick={() => navigateTo(user && role ? `${role}-dashboard` : "register")}
           >
             Get Started <span>↗</span>
           </button>
@@ -234,7 +291,7 @@ function App() {
           </div>
 
           <div className="hero-visual">
-            <OpportunityBoard />
+            <OpportunityBoard onNavigate={navigateTo} opportunities={opportunities} />
           </div>
         </section>
 
@@ -294,11 +351,11 @@ function App() {
                   <button
                     className="save-button"
                     type="button"
-                    aria-label={`Save ${job.role}`}
-                    title="Save opportunity"
-                    onClick={() => navigateTo("jobs")}
+                    aria-label={`View ${job.role} details`}
+                    title="View opportunity details"
+                    onClick={() => navigateTo("job-details", job.id)}
                   >
-                    ♡
+                    ↗
                   </button>
                 </div>
 
@@ -316,7 +373,7 @@ function App() {
                   href="#jobs"
                   onClick={(event) => {
                     event.preventDefault();
-                    navigateTo("jobs");
+                    navigateTo("job-details", job.id);
                   }}
                 >
                   View opportunity <span>↗</span>
@@ -433,9 +490,21 @@ function App() {
           <button type="button" onClick={() => navigateTo("about")}>
             About Us
           </button>
+          <button type="button" onClick={() => navigateTo("admin-login")}>
+            Admin
+          </button>
+          {user && <button type="button" onClick={() => logout().then(() => navigateTo("home"))}>Log out</button>}
         </div>
       </footer>
     </div>
+  );
+}
+
+function App() {
+  return (
+    <AuthProvider>
+      <CareerNestApp />
+    </AuthProvider>
   );
 }
 

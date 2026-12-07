@@ -1,0 +1,930 @@
+.portal-page {
+  --portal-green: #225d45;
+  --portal-green-dark: #173e30;
+  --portal-sage: #e6efe5;
+  --portal-cream: #fbf9f2;
+  --portal-text: #24362d;
+  --portal-muted: #788179;
+  --portal-border: #e8e8df;
+  min-height: 100vh;
+  background: var(--portal-cream);
+  color: var(--portal-text);
+  font-family: "DM Sans", sans-serif;
+}
+
+.portal-page *,
+.portal-page *::before,
+.portal-page *::after {
+  box-sizing: border-box;
+}
+
+.portal-page button,
+.portal-page input,
+.portal-page textarea,
+.portal-page select {
+  font: inherit;
+}
+
+.portal-page button,
+.portal-page a {
+  -webkit-tap-highlight-color: transparent;
+}
+
+.portal-page a {
+  color: inherit;
+}
+
+.portal-page button:focus-visible,
+.portal-page a:focus-visible,
+.portal-page input:focus-visible,
+.portal-page textarea:focus-visible,
+.portal-page select:focus-visible {
+  outline: 3px solid #88ad84;
+  outline-offset: 3px;
+}
+
+.portal-navbar {
+  min-height: 78px;
+  padding: 14px 7%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  border-bottom: 1px solid rgba(34, 93, 69, 0.1);
+}
+
+.portal-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--portal-text);
+  cursor: pointer;
+  font-family: "Manrope", sans-serif;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -1px;
+}
+
+.portal-brand > span:last-child > span {
+  color: var(--portal-green);
+}
+
+.portal-brand-mark,
+.portal-company-mark {
+  display: inline-grid;
+  flex: 0 0 auto;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 13px 13px 13px 5px;
+  background: var(--portal-green);
+  color: white;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.portal-link-button,
+.portal-text-button,
+.portal-back-link {
+  border: 0;
+  background: transparent;
+  color: var(--portal-green);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.portal-link-button:hover,
+.portal-text-button:hover,
+.portal-back-link:hover {
+  color: var(--portal-green-dark);
+  text-decoration: underline;
+}
+
+.portal-kicker {
+  color: #739477;
+  font-size: 10px;
+  font-weight: 800;
+  letter-spacing: 1.7px;
+}
+
+.portal-primary-button,
+.portal-secondary-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 42px;
+  padding: 11px 17px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+  transition: background 0.2s ease, transform 0.2s ease, border-color 0.2s ease;
+}
+
+.portal-primary-button {
+  background: var(--portal-green);
+  color: white !important;
+}
+
+.portal-primary-button:hover:not(:disabled) {
+  transform: translateY(-1px);
+  background: var(--portal-green-dark);
+}
+
+.portal-secondary-button {
+  border-color: #dce4d9;
+  background: #fffefa;
+  color: var(--portal-green);
+}
+
+.portal-secondary-button:hover:not(:disabled) {
+  background: var(--portal-sage);
+}
+
+.portal-primary-button:disabled,
+.portal-secondary-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.portal-card {
+  padding: 27px;
+  border: 1px solid var(--portal-border);
+  border-radius: 16px;
+  background: #fffefa;
+  box-shadow: 0 12px 35px rgba(39, 61, 45, 0.045);
+}
+
+.auth-layout {
+  width: min(1120px, 88%);
+  min-height: calc(100vh - 78px);
+  margin: 0 auto;
+  padding: 65px 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 470px);
+  align-items: center;
+  gap: 70px;
+}
+
+.auth-intro h1,
+.dashboard-heading h1,
+.job-detail-card h1 {
+  margin: 16px 0;
+  color: var(--portal-green-dark);
+  font-family: "Manrope", sans-serif;
+  font-size: clamp(35px, 4vw, 52px);
+  font-weight: 800;
+  letter-spacing: -2px;
+  line-height: 1.15;
+}
+
+.auth-intro > p {
+  max-width: 470px;
+  color: var(--portal-muted);
+  font-size: 14px;
+  line-height: 1.9;
+}
+
+.auth-note {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  max-width: 390px;
+  margin-top: 37px;
+  padding: 18px;
+  border: 1px solid #e6e9df;
+  border-radius: 13px;
+  background: #f5f5e9;
+  color: #66776a;
+  font-size: 12px;
+  line-height: 1.7;
+}
+
+.auth-note span:first-child {
+  color: #739477;
+  font-size: 21px;
+}
+
+.auth-card {
+  padding: 32px;
+}
+
+.portal-card-heading {
+  margin-bottom: 24px;
+}
+
+.portal-card-heading h2,
+.portal-form h2,
+.job-detail-section h2,
+.portal-section-heading h2 {
+  margin: 8px 0;
+  color: var(--portal-green-dark);
+  font-family: "Manrope", sans-serif;
+  font-size: 23px;
+  letter-spacing: -0.6px;
+}
+
+.portal-card-heading p,
+.portal-muted {
+  margin: 0;
+  color: var(--portal-muted);
+  font-size: 12px;
+  line-height: 1.8;
+}
+
+.portal-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 17px;
+  color: #405344;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.portal-field input,
+.portal-field select,
+.portal-field textarea,
+.portal-search-input,
+.portal-inline-form input {
+  width: 100%;
+  min-width: 0;
+  padding: 12px 13px;
+  border: 1px solid #e3e6dc;
+  border-radius: 9px;
+  outline: none;
+  background: #fffefa;
+  color: var(--portal-text);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.portal-field input:focus,
+.portal-field select:focus,
+.portal-field textarea:focus,
+.portal-search-input:focus,
+.portal-inline-form input:focus {
+  border-color: #86a287;
+  box-shadow: 0 0 0 3px rgba(121, 153, 122, 0.12);
+}
+
+.portal-field input:disabled {
+  background: #f3f4ed;
+  color: #828a81;
+}
+
+.portal-field small,
+.auth-role-note {
+  color: #899187;
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1.6;
+}
+
+.portal-form .portal-primary-button,
+.auth-card > .portal-primary-button {
+  width: 100%;
+  margin-top: 6px;
+}
+
+.auth-switch,
+.auth-role-note {
+  margin: 18px 0 0;
+  color: #778177;
+  text-align: center;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.auth-switch button {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--portal-green);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 700;
+}
+
+.portal-alert,
+.portal-error,
+.portal-success {
+  padding: 12px 14px;
+  border-radius: 9px;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.portal-alert {
+  border: 1px solid #e9ddbd;
+  background: #fbf5e5;
+  color: #806b3c;
+}
+
+.portal-error {
+  border: 1px solid #f0d7d2;
+  background: #fff3f0;
+  color: #9b4e47;
+}
+
+.portal-success {
+  border: 1px solid #dce8d9;
+  background: #f1f6ed;
+  color: #4b7452;
+}
+
+.auth-card > .portal-text-button {
+  display: block;
+  margin: 12px auto 0;
+}
+
+.portal-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+}
+
+.portal-role-badge,
+.portal-status,
+.portal-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-radius: 20px;
+  background: #eaf2e8;
+  color: #477a53;
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.dashboard-wrap {
+  width: min(1240px, 90%);
+  margin: 0 auto;
+  padding: 42px 0 80px;
+}
+
+.dashboard-heading,
+.portal-section-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+}
+
+.dashboard-heading h1 {
+  margin: 7px 0 0;
+  font-size: clamp(27px, 3vw, 38px);
+  letter-spacing: -1.4px;
+}
+
+.dashboard-tabs {
+  display: flex;
+  gap: 8px;
+  margin: 28px 0;
+  padding-bottom: 11px;
+  overflow-x: auto;
+  border-bottom: 1px solid var(--portal-border);
+}
+
+.dashboard-tabs button {
+  flex: 0 0 auto;
+  padding: 10px 13px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #728074;
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.dashboard-tabs button:hover,
+.dashboard-tabs button.active {
+  background: var(--portal-sage);
+  color: var(--portal-green);
+}
+
+.dashboard-stats {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 14px;
+  margin-bottom: 30px;
+}
+
+.portal-stat {
+  min-height: 106px;
+  padding: 19px;
+  border: 1px solid var(--portal-border);
+  border-radius: 13px;
+  background: #fffefa;
+}
+
+.portal-stat span,
+.portal-stat strong {
+  display: block;
+}
+
+.portal-stat span {
+  color: #7d877d;
+  font-size: 10px;
+}
+
+.portal-stat strong {
+  margin-top: 10px;
+  color: var(--portal-green-dark);
+  font-family: "Manrope", sans-serif;
+  font-size: 25px;
+}
+
+.portal-section {
+  margin: 31px 0;
+}
+
+.portal-section-heading {
+  margin-bottom: 17px;
+}
+
+.portal-section-heading h2 {
+  margin-bottom: 0;
+}
+
+.portal-record-list {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.portal-record {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid var(--portal-border);
+  border-radius: 12px;
+  background: #fffefa;
+}
+
+.portal-record .portal-company-mark {
+  width: 41px;
+  height: 41px;
+  border-radius: 12px;
+  background: #e6efe5;
+  color: var(--portal-green);
+  font-size: 16px;
+}
+
+.portal-record-copy {
+  min-width: 0;
+  flex: 1;
+}
+
+.portal-record-copy strong,
+.portal-record-copy span,
+.portal-record-copy small {
+  display: block;
+}
+
+.portal-record-copy strong {
+  overflow: hidden;
+  color: #344b39;
+  font-size: 12px;
+  line-height: 1.5;
+  text-overflow: ellipsis;
+}
+
+.portal-record-copy span,
+.portal-record-copy small {
+  margin-top: 4px;
+  overflow-wrap: anywhere;
+  color: #818a80;
+  font-size: 10px;
+  line-height: 1.5;
+}
+
+.portal-record-copy small a {
+  color: var(--portal-green);
+  font-weight: 700;
+}
+
+.portal-status {
+  flex: 0 0 auto;
+  background: #f1f0e9;
+  color: #737767;
+}
+
+.portal-status.status-approved,
+.portal-status.status-shortlisted,
+.portal-status.status-accepted {
+  background: #eaf2e8;
+  color: #477a53;
+}
+
+.portal-status.status-pending,
+.portal-status.status-under-review {
+  background: #fbf3df;
+  color: #8c7440;
+}
+
+.portal-status.status-rejected {
+  background: #fff0ee;
+  color: #9b4e47;
+}
+
+.portal-empty {
+  padding: 32px;
+  border: 1px dashed #d9e1d5;
+  border-radius: 14px;
+  background: #fffefa;
+  color: #7b857b;
+  font-size: 12px;
+  line-height: 1.8;
+  text-align: center;
+}
+
+.portal-empty h1 {
+  margin: 0 0 8px;
+  color: var(--portal-green-dark);
+  font-family: "Manrope", sans-serif;
+  font-size: 24px;
+}
+
+.portal-form {
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.portal-form h2 {
+  margin-bottom: 24px;
+}
+
+.student-profile-picture {
+  width: 76px;
+  height: 76px;
+  border: 1px solid var(--portal-border);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.portal-form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0 16px;
+}
+
+.portal-form-actions,
+.job-detail-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.portal-form-actions .portal-primary-button {
+  width: auto;
+}
+
+.portal-search-input {
+  max-width: 400px;
+  margin-bottom: 15px;
+}
+
+.portal-inline-form {
+  display: flex;
+  gap: 10px;
+  max-width: 570px;
+  margin: 18px 0;
+}
+
+.compact-field {
+  min-width: 150px;
+  margin: 0;
+}
+
+.compact-field select {
+  padding: 8px;
+  font-size: 10px;
+}
+
+.danger-text {
+  color: #a3544d;
+}
+
+.job-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 280px;
+  align-items: start;
+  gap: 25px;
+  width: min(1120px, 90%);
+  margin: 0 auto;
+  padding: 42px 0 75px;
+}
+
+.job-detail-card {
+  padding: 32px;
+}
+
+.portal-back-link {
+  margin-bottom: 25px;
+  padding: 0;
+}
+
+.job-detail-company {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  margin-bottom: 23px;
+}
+
+.job-detail-company .portal-company-mark {
+  width: 51px;
+  height: 51px;
+}
+
+.job-company-logo {
+  width: 51px;
+  height: 51px;
+  flex: 0 0 auto;
+  border: 1px solid var(--portal-border);
+  border-radius: 13px;
+  object-fit: contain;
+  background: white;
+}
+
+.job-detail-company strong,
+.job-detail-company span {
+  display: block;
+}
+
+.job-detail-company strong {
+  color: #344b39;
+  font-size: 13px;
+}
+
+.job-detail-company div span {
+  max-width: 570px;
+  margin-top: 5px;
+  color: var(--portal-muted);
+  font-size: 10px;
+  line-height: 1.6;
+}
+
+.job-detail-card h1 {
+  margin: 13px 0 8px;
+  font-size: clamp(29px, 3vw, 39px);
+  letter-spacing: -1.4px;
+}
+
+.job-detail-meta {
+  color: #758074;
+  font-size: 11px;
+  line-height: 1.7;
+}
+
+.job-detail-section {
+  margin-top: 30px;
+}
+
+.job-detail-section h2 {
+  font-size: 18px;
+}
+
+.job-detail-section p,
+.job-detail-section li {
+  color: #707b71;
+  font-size: 12px;
+  line-height: 1.9;
+}
+
+.job-detail-section ul {
+  padding-left: 19px;
+}
+
+.job-detail-skills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.job-detail-skills span {
+  padding: 7px 10px;
+  border: 1px solid #e6e9df;
+  border-radius: 7px;
+  color: #687669;
+  font-size: 10px;
+}
+
+.job-source-note {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 27px;
+  padding: 14px;
+  border-radius: 10px;
+  background: #f4f4eb;
+  color: #748075;
+  font-size: 10px;
+}
+
+.job-source-note strong {
+  color: #415b46;
+}
+
+.job-source-note a {
+  margin-left: auto;
+  color: var(--portal-green);
+  font-weight: 700;
+}
+
+.job-detail-actions {
+  margin-top: 19px;
+}
+
+.job-detail-sidebar .portal-card {
+  padding: 21px;
+}
+
+.job-detail-sidebar dl {
+  margin: 20px 0 0;
+}
+
+.job-detail-sidebar dt {
+  margin-top: 15px;
+  color: #91988e;
+  font-size: 9px;
+}
+
+.job-detail-sidebar dd {
+  margin: 5px 0 0;
+  color: #405344;
+  font-size: 11px;
+}
+
+.job-detail-sidebar .portal-muted {
+  margin: 13px 3px;
+  font-size: 10px;
+}
+
+@media (max-width: 900px) {
+  .auth-layout {
+    gap: 35px;
+  }
+
+  .job-detail-layout {
+    grid-template-columns: minmax(0, 1fr) 230px;
+    gap: 17px;
+  }
+}
+
+@media (max-width: 700px) {
+  .portal-navbar {
+    padding-right: 5%;
+    padding-left: 5%;
+  }
+
+  .auth-layout {
+    width: 90%;
+    min-height: auto;
+    padding: 43px 0;
+    grid-template-columns: 1fr;
+    gap: 28px;
+  }
+
+  .auth-intro h1 {
+    max-width: 480px;
+    font-size: 37px;
+  }
+
+  .auth-note {
+    margin-top: 20px;
+  }
+
+  .auth-card {
+    padding: 24px;
+  }
+
+  .dashboard-wrap {
+    width: 90%;
+    padding-top: 30px;
+  }
+
+  .dashboard-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .dashboard-tabs {
+    margin: 20px 0;
+  }
+
+  .portal-section-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .portal-record {
+    align-items: flex-start;
+    flex-wrap: wrap;
+  }
+
+  .portal-record-copy {
+    flex-basis: calc(100% - 60px);
+  }
+
+  .portal-record > .portal-secondary-button,
+  .portal-record > .portal-text-button,
+  .portal-record > .portal-status,
+  .portal-record > .portal-field {
+    margin-left: 55px;
+  }
+
+  .portal-form-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .job-detail-layout {
+    width: 90%;
+    grid-template-columns: 1fr;
+    padding-top: 25px;
+  }
+
+  .job-detail-card {
+    padding: 23px;
+  }
+
+  .job-detail-sidebar {
+    order: -1;
+  }
+
+  .job-detail-sidebar .portal-card {
+    padding: 17px;
+  }
+
+  .job-detail-sidebar dl {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px 15px;
+    margin: 12px 0 0;
+  }
+
+  .job-detail-sidebar dt {
+    margin-top: 7px;
+  }
+}
+
+@media (max-width: 460px) {
+  .portal-brand {
+    font-size: 19px;
+  }
+
+  .portal-brand-mark {
+    width: 34px;
+    height: 34px;
+    font-size: 18px;
+  }
+
+  .portal-header-actions {
+    gap: 9px;
+  }
+
+  .portal-role-badge {
+    font-size: 9px;
+  }
+
+  .dashboard-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .portal-stat {
+    min-height: 90px;
+    padding: 14px;
+  }
+
+  .portal-record {
+    gap: 10px;
+    padding: 12px;
+  }
+
+  .portal-inline-form {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .job-source-note a {
+    width: 100%;
+    margin-left: 0;
+  }
+
+  .job-detail-actions > * {
+    width: 100%;
+  }
+}

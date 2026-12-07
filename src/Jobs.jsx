@@ -1,111 +1,45 @@
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { collection, deleteDoc, doc, getDocs, serverTimestamp, setDoc } from "firebase/firestore";
+import { useAuth } from "./useAuth";
+import { db } from "./firebase";
+import { useJobs } from "./useJobs";
 import "./Jobs.css";
 
-const jobs = [
-  {
-    id: 1,
-    company: "TechNova",
-    initials: "T",
-    color: "mint",
-    title: "Frontend Developer Intern",
-    type: "Internship",
-    location: "Remote",
-    category: "Development",
-    salary: "Paid",
-    description:
-      "Build modern web interfaces and learn from an experienced development team.",
-    skills: ["React", "JavaScript", "CSS"],
-    posted: "Recently posted",
-  },
-  {
-    id: 2,
-    company: "PixelCraft",
-    initials: "P",
-    color: "peach",
-    title: "UI/UX Design Intern",
-    type: "Internship",
-    location: "On-site",
-    category: "Design",
-    salary: "Paid",
-    description:
-      "Help design intuitive digital experiences and create user-friendly interfaces.",
-    skills: ["Figma", "Wireframing", "UI Design"],
-    posted: "Recently posted",
-  },
-  {
-    id: 3,
-    company: "DataSphere",
-    initials: "D",
-    color: "lavender",
-    title: "Junior Data Analyst",
-    type: "Full-time",
-    location: "Hybrid",
-    category: "Data & AI",
-    salary: "Entry level",
-    description:
-      "Explore datasets, identify patterns, and turn information into useful insights.",
-    skills: ["Python", "SQL", "Excel"],
-    posted: "Recently posted",
-  },
-  {
-    id: 4,
-    company: "CodeBridge",
-    initials: "C",
-    color: "blue",
-    title: "Python Developer Intern",
-    type: "Internship",
-    location: "Remote",
-    category: "Development",
-    salary: "Paid",
-    description:
-      "Contribute to Python projects and strengthen your software development skills.",
-    skills: ["Python", "Git", "APIs"],
-    posted: "Recently posted",
-  },
-  {
-    id: 5,
-    company: "CreativeNest",
-    initials: "C",
-    color: "peach",
-    title: "Graphic Design Intern",
-    type: "Internship",
-    location: "Hybrid",
-    category: "Design",
-    salary: "Entry level",
-    description:
-      "Create visual assets and support creative projects across digital platforms.",
-    skills: ["Illustrator", "Typography", "Design"],
-    posted: "Recently posted",
-  },
-  {
-    id: 6,
-    company: "InsightWorks",
-    initials: "I",
-    color: "mint",
-    title: "AI Research Assistant",
-    type: "Full-time",
-    location: "On-site",
-    category: "Data & AI",
-    salary: "Entry level",
-    description:
-      "Support data experiments and explore practical applications of artificial intelligence.",
-    skills: ["Python", "Machine Learning", "Data"],
-    posted: "Recently posted",
-  },
-];
-
-const jobTypes = ["Internship", "Full-time"];
-const locations = ["Remote", "Hybrid", "On-site"];
-const categories = ["Development", "Design", "Data & AI"];
-
 function Jobs({ onNavigate }) {
+  const { user, role } = useAuth();
+  const { jobs, loading, error: loadError } = useJobs();
   const [search, setSearch] = useState("");
   const [jobType, setJobType] = useState("All");
   const [location, setLocation] = useState("All");
   const [category, setCategory] = useState("All");
+  const [skill, setSkill] = useState("All");
   const [savedJobs, setSavedJobs] = useState([]);
   const [showSavedOnly, setShowSavedOnly] = useState(false);
+  const [saveError, setSaveError] = useState("");
+
+  const jobTypes = useMemo(() => Array.from(new Set(jobs.map((job) => job.type).filter(Boolean))), [jobs]);
+  const locations = useMemo(() => Array.from(new Set(jobs.map((job) => job.location).filter(Boolean))), [jobs]);
+  const categories = useMemo(() => Array.from(new Set(jobs.map((job) => job.category).filter(Boolean))), [jobs]);
+  const skills = useMemo(() => Array.from(new Set(jobs.flatMap((job) => job.skills || []).filter(Boolean))).sort(), [jobs]);
+
+  useEffect(() => {
+    let active = true;
+    if (!user || role !== "student" || !db) {
+      setSavedJobs([]);
+      return undefined;
+    }
+    getDocs(collection(db, "users", user.uid, "savedJobs"))
+      .then((snapshot) => {
+        if (active) setSavedJobs(snapshot.docs.map((savedJob) => savedJob.id));
+      })
+      .catch((error) => {
+        if (active) setSaveError(error.message || "Unable to load saved opportunities.");
+      });
+    return () => {
+      active = false;
+    };
+  }, [user, role]);
 
   const filteredJobs = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -113,9 +47,9 @@ function Jobs({ onNavigate }) {
     return jobs.filter((job) => {
       const matchesSearch =
         !query ||
-        job.title.toLowerCase().includes(query) ||
-        job.company.toLowerCase().includes(query) ||
-        job.skills.some((skill) =>
+        (job.title || "").toLowerCase().includes(query) ||
+        (job.company || "").toLowerCase().includes(query) ||
+        (job.skills || []).some((skill) =>
           skill.toLowerCase().includes(query)
         );
 
@@ -124,6 +58,8 @@ function Jobs({ onNavigate }) {
         location === "All" || job.location === location;
       const matchesCategory =
         category === "All" || job.category === category;
+      const matchesSkill =
+        skill === "All" || (job.skills || []).includes(skill);
       const matchesSaved =
         !showSavedOnly || savedJobs.includes(job.id);
 
@@ -132,17 +68,30 @@ function Jobs({ onNavigate }) {
         matchesType &&
         matchesLocation &&
         matchesCategory &&
+        matchesSkill &&
         matchesSaved
       );
     });
-  }, [search, jobType, location, category, savedJobs, showSavedOnly]);
+  }, [jobs, search, jobType, location, category, skill, savedJobs, showSavedOnly]);
 
-  function toggleSaved(jobId) {
-    setSavedJobs((current) =>
-      current.includes(jobId)
-        ? current.filter((id) => id !== jobId)
-        : [...current, jobId]
-    );
+  async function toggleSaved(jobId) {
+    if (!user || role !== "student") {
+      onNavigate("login");
+      return;
+    }
+    setSaveError("");
+    try {
+      const savedRef = doc(db, "users", user.uid, "savedJobs", jobId);
+      if (savedJobs.includes(jobId)) {
+        await deleteDoc(savedRef);
+        setSavedJobs((current) => current.filter((id) => id !== jobId));
+      } else {
+        await setDoc(savedRef, { jobId, savedAt: serverTimestamp() });
+        setSavedJobs((current) => [...current, jobId]);
+      }
+    } catch (saveErrorValue) {
+      setSaveError(saveErrorValue.message || "Unable to update saved opportunities.");
+    }
   }
 
   function clearFilters() {
@@ -150,7 +99,13 @@ function Jobs({ onNavigate }) {
     setJobType("All");
     setLocation("All");
     setCategory("All");
+    setSkill("All");
     setShowSavedOnly(false);
+  }
+
+  function verifiedDate(job) {
+    const date = job.verifiedAt?.toDate ? job.verifiedAt.toDate() : new Date(job.verifiedAt);
+    return Number.isNaN(date.getTime()) ? "Verification date unavailable" : `Verified ${date.toLocaleDateString()}`;
   }
 
   function scrollToSection(event, sectionId) {
@@ -217,16 +172,14 @@ function Jobs({ onNavigate }) {
           </a>
         </nav>
 
-        <a
-          className="jobs-home-button"
-          href="#home"
-          onClick={(event) => {
-            event.preventDefault();
-            onNavigate("home");
-          }}
-        >
-          Back to Home
-        </a>
+        <div className="jobs-header-actions">
+          <button className="jobs-home-button" type="button" onClick={() => onNavigate(user && role ? `${role}-dashboard` : "login")}>
+            {user && role ? "My dashboard" : "Log in"}
+          </button>
+          <button className="jobs-home-button" type="button" onClick={() => onNavigate(user && role ? `${role}-dashboard` : "register")}>
+            {user ? "Dashboard" : "Sign up"}
+          </button>
+        </div>
       </header>
 
       <main>
@@ -292,7 +245,13 @@ function Jobs({ onNavigate }) {
               className={`saved-filter-button ${
                 showSavedOnly ? "saved-filter-active" : ""
               }`}
-              onClick={() => setShowSavedOnly((current) => !current)}
+              onClick={() => {
+                if (!user || role !== "student") {
+                  onNavigate("login");
+                  return;
+                }
+                setShowSavedOnly((current) => !current);
+              }}
               aria-pressed={showSavedOnly}
             >
               {showSavedOnly ? "♥ Viewing saved" : "♡ Saved jobs"}
@@ -357,6 +316,18 @@ function Jobs({ onNavigate }) {
                 </select>
               </div>
 
+              <div className="filter-group">
+                <label htmlFor="skill-filter">Skill</label>
+                <select
+                  id="skill-filter"
+                  value={skill}
+                  onChange={(event) => setSkill(event.target.value)}
+                >
+                  <option value="All">All skills</option>
+                  {skills.map((item) => <option key={item} value={item}>{item}</option>)}
+                </select>
+              </div>
+
               <div className="filter-tip">
                 <span aria-hidden="true">✦</span>
                 <strong>Career tip</strong>
@@ -379,7 +350,11 @@ function Jobs({ onNavigate }) {
                 <span>Curated for early-career explorers</span>
               </div>
 
-              {filteredJobs.length > 0 ? (
+              {loadError && <p className="portal-error" role="alert">{loadError}</p>}
+              {saveError && <p className="portal-error" role="alert">{saveError}</p>}
+              {loading ? (
+                <div className="jobs-empty-state"><h3>Loading opportunities…</h3></div>
+              ) : filteredJobs.length > 0 ? (
                 <div className="jobs-results-grid">
                   {filteredJobs.map((job) => {
                     const isSaved = savedJobs.includes(job.id);
@@ -388,10 +363,10 @@ function Jobs({ onNavigate }) {
                       <article className="find-job-card" key={job.id}>
                         <div className="find-job-card-top">
                           <div
-                            className={`find-job-avatar ${job.color}`}
+                            className="find-job-avatar mint"
                             aria-hidden="true"
                           >
-                            {job.initials}
+                            {job.companyInitial || job.company?.charAt(0)}
                           </div>
 
                           <button
@@ -432,27 +407,21 @@ function Jobs({ onNavigate }) {
                           <span>
                             <span aria-hidden="true">⌖</span> {job.location}
                           </span>
-                          <span>
-                            <span aria-hidden="true">◷</span> {job.salary}
-                          </span>
+                          {job.salary && <span><span aria-hidden="true">◷</span> {job.salary}</span>}
                         </div>
 
                         <div className="find-job-skills">
-                          {job.skills.map((skill) => (
+                          {(job.skills || []).map((skill) => (
                             <span key={skill}>{skill}</span>
                           ))}
                         </div>
 
                         <div className="find-job-card-footer">
-                          <span>{job.posted}</span>
+                          <span>{verifiedDate(job)}</span>
                           <button
                             type="button"
                             className="find-job-details"
-                            onClick={() =>
-                              window.alert(
-                                `${job.title} at ${job.company}\n\n${job.description}\n\nLocation: ${job.location}\nType: ${job.type}\n\nThis is a sample listing. Application functionality will be added later.`
-                              )
-                            }
+                            onClick={() => onNavigate("job-details", job.id)}
                           >
                             View details <span aria-hidden="true">→</span>
                           </button>
@@ -467,7 +436,7 @@ function Jobs({ onNavigate }) {
                   <h3>No opportunities found</h3>
                   <p>
                     Try another keyword or clear your filters to see all
-                    available sample listings.
+                    currently verified listings.
                   </p>
                   <button type="button" onClick={clearFilters}>
                     Clear filters
@@ -513,6 +482,7 @@ function Jobs({ onNavigate }) {
         </a>
         <p>Helping students take their next career step.</p>
         <span>© 2026 CareerNest. Built for your next chapter.</span>
+        <button className="jobs-footer-admin" type="button" onClick={() => onNavigate("admin-login")}>Admin sign in</button>
       </footer>
     </div>
   );

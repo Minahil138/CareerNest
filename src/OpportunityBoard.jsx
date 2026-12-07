@@ -1,31 +1,12 @@
 
 import "./OpportunityBoard.css";
+import { curatedJobs } from "./data/curatedJobs";
 
-const opportunities = [
-  {
-    company: "PixelCraft",
-    initial: "P",
-    title: "UI/UX Design Intern",
-    type: "Internship",
-    color: "peach",
-  },
-  {
-    company: "DataSphere",
-    initial: "D",
-    title: "Junior Data Analyst",
-    type: "Full-time",
-    color: "lavender",
-  },
-  {
-    company: "SkillBridge",
-    initial: "S",
-    title: "Marketing Intern",
-    type: "Internship",
-    color: "mint",
-  },
-];
-
-function OpportunityBoard() {
+function OpportunityBoard({ onNavigate, opportunities }) {
+  const featured = opportunities[0] || curatedJobs[0];
+  const additionalOpportunities = opportunities.length
+    ? opportunities.slice(1, 4)
+    : curatedJobs.slice(1, 4);
   return (
     <div className="opportunity-board" aria-label="Career opportunities preview">
       <div className="board-glow" />
@@ -37,70 +18,52 @@ function OpportunityBoard() {
       {/* Featured opportunity */}
       <article className="featured-opportunity">
         <div className="featured-top">
-          <div className="company-avatar technova-avatar">T</div>
+          <div className="company-avatar technova-avatar">{featured.companyInitial}</div>
 
           <div className="featured-company">
             <div className="company-name">
-              TechNova <span className="verified-mark">✓</span>
+              {featured.company} <span className="verified-mark">✓</span>
             </div>
-            <span className="job-type-pill">Internship</span>
+            <span className="job-type-pill">{featured.type}</span>
           </div>
 
           <button
             className="board-bookmark"
             type="button"
-            aria-label="Save Frontend Developer Intern"
-            title="Save opportunity"
-            onClick={(event) => {
-              const button = event.currentTarget;
-              const saved = button.classList.toggle("is-saved");
-              button.textContent = saved ? "♥" : "♡";
-              button.setAttribute(
-                "aria-label",
-                saved
-                  ? "Remove saved Frontend Developer Intern"
-                  : "Save Frontend Developer Intern"
-              );
-            }}
+            aria-label={`View ${featured.title} details`}
+            title="View opportunity details"
+            onClick={() => onNavigate("job-details", featured.id)}
           >
-            ♡
+            ↗
           </button>
         </div>
 
-        <h3>Frontend Developer Intern</h3>
+        <h3>{featured.title}</h3>
 
         <div className="featured-details">
-          <span><span aria-hidden="true">⌖</span> Remote</span>
-          <span><span aria-hidden="true">◉</span> Paid</span>
+          <span><span aria-hidden="true">⌖</span> {featured.location}</span>
+          <span><span aria-hidden="true">◉</span> {featured.salary || "See posting"}</span>
         </div>
 
         <p className="featured-description">
-          Build modern web applications and work with a talented team of developers.
+          {featured.description}
         </p>
 
         <div className="skill-tags">
-          <span>React</span>
-          <span>JavaScript</span>
-          <span>CSS</span>
-          <span>HTML</span>
+          {featured.skills.slice(0, 4).map((skill) => <span key={skill}>{skill}</span>)}
         </div>
 
         <button
           type="button"
           className="opportunity-details-button"
-          onClick={() => {
-            document.getElementById("featured-jobs")?.scrollIntoView({
-              behavior: "smooth",
-              block: "start",
-            });
-          }}
+          onClick={() => onNavigate("job-details", featured.id)}
         >
           View Details <span aria-hidden="true">→</span>
         </button>
       </article>
 
       {/* Animated skill-match indicator */}
-      <div className="skill-match-card" aria-label="92 percent skill match">
+      <div className="skill-match-card" aria-label="Official source verified">
         <div className="match-ring">
           <svg viewBox="0 0 120 120" aria-hidden="true">
             <circle className="ring-track" cx="60" cy="60" r="49" />
@@ -108,8 +71,8 @@ function OpportunityBoard() {
           </svg>
 
           <div className="match-ring-label">
-            <strong>92%</strong>
-            <span>Skill Match</span>
+            <strong>✓</strong>
+            <span>Verified source</span>
           </div>
         </div>
       </div>
@@ -118,21 +81,21 @@ function OpportunityBoard() {
       <div className="saved-notification">
         <div className="saved-icon" aria-hidden="true">▮</div>
         <div>
-          <strong>Application saved!</strong>
-          <p>You can find it in your saved jobs.</p>
+          <strong>Apply directly</strong>
+          <p>Opens the company’s original job page.</p>
         </div>
         <span className="saved-check" aria-hidden="true">✓</span>
       </div>
 
       {/* Other opportunities */}
       <div className="other-opportunities">
-        {opportunities.map((job, index) => (
+        {additionalOpportunities.map((job, index) => (
           <article
             className={`mini-opportunity mini-opportunity-${index + 1}`}
             key={job.company}
           >
-            <div className={`mini-company-avatar ${job.color}`}>
-              {job.initial}
+            <div className={`mini-company-avatar ${job.color || ["peach", "lavender", "mint"][index]}`}>
+              {job.companyInitial}
             </div>
 
             <div className="mini-job-info">
