@@ -1,162 +1,138 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
 import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useState,
-} from "react";
-import {
-  createUserWithEmailAndPassword,
-  onAuthStateChanged,
-  sendPasswordResetEmail,
-  signInWithEmailAndPassword,
-  signOut,
-  updateProfile as updateAuthProfile,
-} from "firebase/auth";
-import {
-  doc,
-  getDoc,
-  serverTimestamp,
-  updateDoc,
-  writeBatch,
-} from "firebase/firestore";
-import { auth, db, firebaseReady } from "./firebase";
+  getCurrentDemoUserId,
+  getRecord,
+  getRecords,
+  saveRecord,
+  setCurrentDemoUserId,
+} from "./localData";
 import { AuthContext } from "./auth-context-value";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [profile, setProfile] = useState(null);
   const [role, setRole] = useState(null);
-  const [loading, setLoading] = useState(firebaseReady);
+  const [loading, setLoading] = useState(true);
   const [authError, setAuthError] = useState("");
 
   useEffect(() => {
-    if (!auth || !db) return undefined;
-
-    return onAuthStateChanged(
-      auth,
-      async (nextUser) => {
-        setUser(nextUser);
-        setAuthError("");
-
-        if (!nextUser) {
-          setProfile(null);
-          setRole(null);
-          setLoading(false);
-          return;
-        }
-
-        try {
-          const [userDoc, token] = await Promise.all([
-            getDoc(doc(db, "users", nextUser.uid)),
-            nextUser.getIdTokenResult(),
-          ]);
-          const nextProfile = userDoc.exists() ? userDoc.data() : null;
-          setProfile(nextProfile);
-          setRole(token.claims.admin === true ? "admin" : nextProfile?.role ?? null);
-          setLoading(false);
-        } catch (error) {
-          setProfile(null);
-          setRole(null);
-          setAuthError(error.message || "Unable to load your account.");
-          setLoading(false);
-        }
-      },
-      (error) => {
-        setAuthError(error.message || "Unable to check your sign-in status.");
-        setLoading(false);
-      }
-    );
-  }, []);
-
-  const register = useCallback(async ({ email, password, displayName, role: requestedRole }) => {
-    if (!auth || !db) throw new Error("Firebase is not configured yet.");
-    if (!["student", "employer"].includes(requestedRole)) {
-      throw new Error("Choose Student or Employer to register.");
-    }
-
-    const result = await createUserWithEmailAndPassword(auth, email.trim(), password);
     try {
-      await updateAuthProfile(result.user, { displayName: displayName.trim() });
-      const newProfile = {
-        uid: result.user.uid,
-        email: result.user.email,
-        displayName: displayName.trim(),
-        role: requestedRole,
-        status: "active",
-        phone: "",
-        education: "",
-        skills: [],
-        interests: [],
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
-      };
-      const batch = writeBatch(db);
-      batch.set(doc(db, "users", result.user.uid), newProfile);
-      if (requestedRole === "employer") {
-        batch.set(doc(db, "companies", result.user.uid), {
-          ownerId: result.user.uid,
-          name: "",
-          description: "",
-          industry: "",
-          website: "",
-          location: "",
-          contactEmail: result.user.email,
-          isPublic: false,
-          updatedAt: serverTimestamp(),
+      const currentId = getCurrentDemoUserId();
+      const currentProfile = currentId ? getRecord("users", currentId) : null;
+      if (currentProfile) {
+        setUser({
+          uid: currentProfile.id,
+          email: currentProfile.email,
+          displayName: currentProfile.displayName,
         });
+        setProfile(currentProfile);
+        setRole(currentProfile.role);
       }
-      await batch.commit();
-      setProfile(newProfile);
-      setRole(requestedRole);
-      setUser(result.user);
-      return result.user;
     } catch (error) {
-      await result.user.delete();
-      throw error;
+      setAuthError(error.message || "Unable to load the local demo account.");
+    } finally {
+      setLoading(false);
     }
   }, []);
 
-  const login = useCallback(async ({ email, password, adminOnly = false }) => {
-    if (!auth) throw new Error("Firebase is not configured yet.");
-    const result = await signInWithEmailAndPassword(auth, email.trim(), password);
-    const token = await result.user.getIdTokenResult(true);
-    if (adminOnly && token.claims.admin !== true) {
-      await signOut(auth);
-      throw new Error("This account is not authorized for administrator access.");
+  const register = useCallback(async ({ email, displayName, role: requestedRole }) => {
+    const normalizedEmail = email.trim().toLowerCase();
+    if (!["student", "employer"].includes(requestedRole)) {
+      throw new Error("Choose Student or Employer to create a demo account.");
     }
-    return result.user;
+    if (getRecords("users").some((item) => item.email.toLowerCase() === normalizedEmail)) {
+      throw new Error("A local demo account already exists for this email. Log in instead.");
+    }
+
+    const id = `demo-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+    const newProfile = {
+      id,
+      uid: id,
+      email: normalizedEmail,
+      displayName: displayName.trim(),
+      role: requestedRole,
+      status: "active",
+      phone: "",
+      education: "",
+      skills: [],
+      interests: [],
+      createdAt: new Date().toISOString(),
+    };
+    saveRecord("users", id, newProfile);
+    if (requestedRole === "employer") {
+      saveRecord("companies", id, {
+        ownerId: id,
+        name: "",
+        description: "",
+        industry: "",
+        website: "",
+        location: "",
+        contactEmail: normalizedEmail,
+        isPublic: false,
+      });
+    }
+    setCurrentDemoUserId(id);
+    setUser({ uid: id, email: normalizedEmail, displayName: newProfile.displayName });
+    setProfile(newProfile);
+    setRole(requestedRole);
+    return { uid: id, email: normalizedEmail, displayName: newProfile.displayName };
   }, []);
 
-  const logout = useCallback(() => {
-    if (!auth) return Promise.resolve();
-    return signOut(auth);
+  const login = useCallback(async ({ email, adminOnly = false }) => {
+    if (adminOnly) {
+      throw new Error("Administrator sign-in requires a backend and is unavailable in this front-end demo.");
+    }
+    const normalizedEmail = email.trim().toLowerCase();
+    const account = getRecords("users").find((item) => item.email.toLowerCase() === normalizedEmail);
+    if (!account) throw new Error("No local demo account exists for this email. Create an account first.");
+    if (account.status !== "active") throw new Error("This local demo account is suspended.");
+
+    setCurrentDemoUserId(account.id);
+    setUser({ uid: account.id, email: account.email, displayName: account.displayName });
+    setProfile(account);
+    setRole(account.role);
+    return { uid: account.id, email: account.email, displayName: account.displayName, role: account.role };
+  }, []);
+
+  const previewAdmin = useCallback(async () => {
+    const id = "demo-admin";
+    const adminProfile = {
+      id,
+      uid: id,
+      email: "admin@careernest.demo",
+      displayName: "Demo Administrator",
+      role: "admin",
+      status: "active",
+    };
+    saveRecord("users", id, adminProfile);
+    setCurrentDemoUserId(id);
+    setUser({ uid: id, email: adminProfile.email, displayName: adminProfile.displayName });
+    setProfile(adminProfile);
+    setRole("admin");
+  }, []);
+
+  const logout = useCallback(async () => {
+    setCurrentDemoUserId(null);
+    setUser(null);
+    setProfile(null);
+    setRole(null);
   }, []);
 
   const updateUserProfile = useCallback(async (changes) => {
-    if (!user || !db) throw new Error("Sign in to update your profile.");
-    const allowed = {
-      displayName: changes.displayName?.trim(),
-      phone: changes.phone?.trim(),
-      education: changes.education?.trim(),
-      skills: changes.skills,
-      interests: changes.interests,
-      resumePath: changes.resumePath,
-      photoURL: changes.photoURL,
-      updatedAt: serverTimestamp(),
-    };
-    Object.keys(allowed).forEach((key) => {
-      if (allowed[key] === undefined) delete allowed[key];
+    if (!user) throw new Error("Sign in to update your demo profile.");
+    const updatedProfile = saveRecord("users", user.uid, {
+      ...profile,
+      ...changes,
+      updatedAt: new Date().toISOString(),
     });
-    await updateDoc(doc(db, "users", user.uid), allowed);
-    if (changes.displayName?.trim()) {
-      await updateAuthProfile(user, { displayName: changes.displayName.trim() });
+    setProfile(updatedProfile);
+    if (changes.displayName) {
+      setUser((current) => ({ ...current, displayName: changes.displayName.trim() }));
     }
-    setProfile((current) => ({ ...current, ...allowed }));
-  }, [user]);
+  }, [user, profile]);
 
-  const resetPassword = useCallback(async (email) => {
-    if (!auth) throw new Error("Firebase is not configured yet.");
-    await sendPasswordResetEmail(auth, email.trim());
+  const resetPassword = useCallback(async () => {
+    throw new Error("Password reset is unavailable without a backend. Demo passwords are not stored.");
   }, []);
 
   const value = useMemo(() => ({
@@ -167,10 +143,11 @@ export function AuthProvider({ children }) {
     authError,
     register,
     login,
+    previewAdmin,
     logout,
     updateUserProfile,
     resetPassword,
-  }), [user, profile, role, loading, authError, register, login, logout, updateUserProfile, resetPassword]);
+  }), [user, profile, role, loading, authError, register, login, previewAdmin, logout, updateUserProfile, resetPassword]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

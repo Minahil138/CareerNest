@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
-import { collection, getDocs, query, where } from "firebase/firestore";
 import { curatedJobs } from "./data/curatedJobs";
-import { db, firebaseReady } from "./firebase";
+import { getRecords } from "./localData";
 
 export function isCurrentJob(job, now = Date.now()) {
   const deadline = job.deadline
@@ -16,41 +15,28 @@ export function isCurrentJob(job, now = Date.now()) {
 }
 
 export function useJobs() {
-  const [jobs, setJobs] = useState(firebaseReady ? [] : curatedJobs);
-  const [loading, setLoading] = useState(firebaseReady);
+  const [jobs, setJobs] = useState(curatedJobs.filter((job) => isCurrentJob(job)));
   const [error, setError] = useState("");
 
   useEffect(() => {
-    let active = true;
-
-    async function loadJobs() {
-      if (!db) return;
+    function loadJobs() {
       try {
-        const snapshot = await getDocs(
-          query(collection(db, "jobs"), where("status", "==", "approved"))
-        );
-        if (active) {
-          setJobs(snapshot.docs
-            .map((jobDoc) => ({ id: jobDoc.id, ...jobDoc.data() }))
-            .filter((job) => isCurrentJob(job)));
-          setError("");
-        }
+        const storedJobs = getRecords("jobs");
+        setJobs(storedJobs.filter((job) => job.status === "approved" && isCurrentJob(job)));
+        setError("");
       } catch (loadError) {
-        if (active) setError(loadError.message || "Unable to load opportunities.");
-      } finally {
-        if (active) setLoading(false);
+        setError(loadError.message || "Unable to load local opportunities.");
       }
     }
 
     loadJobs();
+    window.addEventListener("careernest-data-change", loadJobs);
+    window.addEventListener("storage", loadJobs);
     return () => {
-      active = false;
+      window.removeEventListener("careernest-data-change", loadJobs);
+      window.removeEventListener("storage", loadJobs);
     };
   }, []);
 
-  useEffect(() => {
-    if (!firebaseReady) setJobs((current) => current.filter((job) => isCurrentJob(job)));
-  }, []);
-
-  return { jobs, loading, error, firebaseReady };
+  return { jobs, loading: false, error };
 }

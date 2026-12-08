@@ -1,13 +1,11 @@
 import { useState } from "react";
-import { doc, getDoc } from "firebase/firestore";
-import { db, firebaseReady } from "./firebase";
 import { useAuth } from "./useAuth";
 import "./Portal.css";
 
 function AuthPage({ page, onNavigate }) {
   const adminOnly = page === "admin-login";
   const registering = page === "register";
-  const { login, register, resetPassword } = useAuth();
+  const { login, register, previewAdmin, resetPassword, authError } = useAuth();
   const [form, setForm] = useState({
     email: "",
     password: "",
@@ -35,25 +33,9 @@ function AuthPage({ page, onNavigate }) {
         await register(form);
         onNavigate(form.role === "employer" ? "employer-dashboard" : "student-dashboard");
       } else {
-        const user = await login({
-          email: form.email,
-          password: form.password,
-          adminOnly,
-        });
-        const token = await user.getIdTokenResult();
-        const role = token.claims.admin === true ? "admin" : null;
-        if (adminOnly && role !== "admin") {
-          setError("Administrator access is not available for this account.");
-        } else if (role === "admin") {
-          onNavigate("admin-dashboard");
-        } else {
-          const profile = await getDoc(doc(db, "users", user.uid));
-          const userRole = profile.exists() ? profile.data().role : null;
-          if (userRole === "student" || userRole === "employer") {
-            onNavigate(userRole === "student" ? "student-dashboard" : "employer-dashboard");
-          } else {
-            setError("This account has no active CareerNest role. Contact support.");
-          }
+        const account = await login({ email: form.email, adminOnly });
+        if (account.role === "student" || account.role === "employer") {
+          onNavigate(account.role === "student" ? "student-dashboard" : "employer-dashboard");
         }
       }
     } catch (submitError) {
@@ -75,6 +57,18 @@ function AuthPage({ page, onNavigate }) {
     }
   }
 
+  async function previewAdminDashboard() {
+    setBusy(true);
+    setError("");
+    try {
+      await previewAdmin();
+      onNavigate("admin-dashboard");
+    } catch (previewError) {
+      setError(previewError.message || "Unable to open the local admin preview.");
+      setBusy(false);
+    }
+  }
+
   return (
     <main className="portal-page">
       <header className="portal-navbar">
@@ -93,7 +87,7 @@ function AuthPage({ page, onNavigate }) {
           <h1>{adminOnly ? "Administrator sign in." : registering ? "A good next step starts here." : "Welcome back."}</h1>
           <p>
             {adminOnly
-              ? "Private sign-in for platform administrators. Admin access is provisioned by a trusted setup process."
+              ? "Administrator access is not available in the front-end demo."
               : "Explore genuine opportunities, build your profile, and keep your career journey moving."}
           </p>
           <div className="auth-note">
@@ -106,15 +100,14 @@ function AuthPage({ page, onNavigate }) {
           <div className="portal-card-heading">
             <span className="portal-kicker">{adminOnly ? "ADMIN AREA" : registering ? "CREATE YOUR ACCOUNT" : "SIGN IN"}</span>
             <h2>{adminOnly ? "Admin login" : registering ? "Join CareerNest" : "Log in"}</h2>
-            <p>{adminOnly ? "Use your provisioned administrator account." : registering ? "Choose your account type to get started." : "Continue where you left off."}</p>
+            <p>{adminOnly ? "Administrator access is not available in this front-end demo." : registering ? "Choose your account type to get started." : "Continue where you left off in this browser."}</p>
           </div>
 
-          {!firebaseReady && (
-            <p className="portal-alert" role="status">
-              Firebase is not configured. Copy <code>.env.example</code> to <code>.env</code>, add your Firebase web app settings, then restart Vite.
-            </p>
-          )}
+          <p className="portal-alert" role="status">
+            Front-end demo only: profiles and activity stay in this browser. Passwords are not checked or saved. Do not enter real credentials.
+          </p>
 
+          {authError && <p className="portal-error" role="alert">{authError}</p>}
           {registering && (
             <>
               <label className="portal-field">
@@ -144,9 +137,15 @@ function AuthPage({ page, onNavigate }) {
           {error && <p className="portal-error" role="alert">{error}</p>}
           {message && <p className="portal-success" role="status">{message}</p>}
 
-          <button className="portal-primary-button" type="submit" disabled={busy || !firebaseReady}>
-            {busy ? "Please wait..." : adminOnly ? "Sign in securely" : registering ? "Create account" : "Log in"}
-          </button>
+          {adminOnly ? (
+            <button className="portal-primary-button" type="button" onClick={previewAdminDashboard} disabled={busy}>
+              {busy ? "Please wait..." : "Preview admin dashboard"}
+            </button>
+          ) : (
+            <button className="portal-primary-button" type="submit" disabled={busy}>
+              {busy ? "Please wait..." : registering ? "Create account" : "Log in"}
+            </button>
+          )}
 
           {!registering && !adminOnly && (
             <button className="portal-text-button" type="button" onClick={requestPasswordReset}>

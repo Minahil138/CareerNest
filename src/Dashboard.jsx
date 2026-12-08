@@ -1,19 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import {
-  addDoc,
-  collection,
-  deleteDoc,
-  doc,
-  getDoc,
-  getDocs,
-  query,
-  serverTimestamp,
-  setDoc,
-  updateDoc,
-  where,
-} from "firebase/firestore";
-import { deleteObject, getBlob, getDownloadURL, ref, uploadBytes } from "firebase/storage";
-import { db, storage } from "./firebase";
+import { getRecord, getRecords, removeRecord, saveRecord } from "./localData";
 import { useAuth } from "./useAuth";
 import { isCurrentJob, useJobs } from "./useJobs";
 import "./Portal.css";
@@ -71,6 +57,7 @@ function DashboardShell({ title, role, tabs, activeTab, onTab, onNavigate, onLog
             </button>
           ))}
         </nav>
+        <p className="portal-alert" role="note">Front-end demo only. Changes are saved in this browser and are not shared with a service or other users.</p>
         {children}
       </section>
     </main>
@@ -90,18 +77,16 @@ function StudentDashboard({ onNavigate }) {
   const [error, setError] = useState("");
 
   const refresh = useCallback(async () => {
-    if (!db || !user) return;
+    if (!user) return;
     setLoading(true);
     setError("");
     try {
-      const [savedSnapshot, applicationSnapshot] = await Promise.all([
-        getDocs(collection(db, "users", user.uid, "savedJobs")),
-        getDocs(query(collection(db, "applications"), where("studentId", "==", user.uid))),
-      ]);
       const availableJobs = new Map(jobs.map((job) => [job.id, job]));
-      const saved = savedSnapshot.docs.map((savedDoc) => availableJobs.get(savedDoc.id) || null);
+      const saved = getRecords("savedJobs")
+        .filter((record) => record.userId === user.uid)
+        .map((record) => availableJobs.get(record.jobId) || null);
       setSavedJobs(saved.filter(Boolean));
-      setApplications(applicationSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
+      setApplications(getRecords("applications").filter((item) => item.studentId === user.uid));
     } catch (loadError) {
       setError(loadError.message || "Unable to load your dashboard data.");
     } finally {
@@ -161,26 +146,14 @@ function StudentDashboard({ onNavigate }) {
       "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     ];
     if (!allowed.includes(file.type) || file.size >= 5 * 1024 * 1024) {
-      setError("Upload a PDF or DOCX resume smaller than 5 MB.");
+      setError("Choose a PDF or DOCX resume smaller than 5 MB.");
       event.target.value = "";
       return;
     }
     setBusy(true);
     try {
-      const extension = file.type === "application/pdf" ? "pdf" : "docx";
-      const path = `resumes/${user.uid}/profile/resume-${Date.now()}.${extension}`;
-      await uploadBytes(ref(storage, path), file, { contentType: file.type });
-      const previousPath = profile?.resumePath;
-      await updateUserProfile({ resumePath: path });
-      if (previousPath) {
-        try {
-          await deleteObject(ref(storage, previousPath));
-        } catch {
-          setMessage("Resume uploaded. The previous file could not be removed; contact support if you want it deleted.");
-          return;
-        }
-      }
-      setMessage("Resume uploaded securely.");
+      await updateUserProfile({ resumeName: file.name });
+      setMessage("Resume selected for this demo. The file was not uploaded or saved.");
     } catch (uploadError) {
       setError(uploadError.message || "Unable to upload your resume.");
     } finally {
@@ -193,7 +166,7 @@ function StudentDashboard({ onNavigate }) {
     const file = event.target.files?.[0];
     if (!file) return;
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size >= 2 * 1024 * 1024) {
-      setError("Upload a PNG, JPEG, or WebP profile picture smaller than 2 MB.");
+      setError("Choose a PNG, JPEG, or WebP profile picture smaller than 2 MB.");
       event.target.value = "";
       return;
     }
@@ -201,11 +174,8 @@ function StudentDashboard({ onNavigate }) {
     setError("");
     setMessage("");
     try {
-      const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-      const imageRef = ref(storage, `profile-pictures/${user.uid}/profile-${Date.now()}.${extension}`);
-      await uploadBytes(imageRef, file, { contentType: file.type });
-      await updateUserProfile({ photoURL: await getDownloadURL(imageRef) });
-      setMessage("Profile picture updated.");
+      await updateUserProfile({ photoFileName: file.name, photoURL: "" });
+      setMessage("Picture selected for this demo. The file was not uploaded or saved.");
     } catch (uploadError) {
       setError(uploadError.message || "Unable to upload your profile picture.");
     } finally {
@@ -216,7 +186,7 @@ function StudentDashboard({ onNavigate }) {
 
   async function removeSaved(jobId) {
     try {
-      await deleteDoc(doc(db, "users", user.uid, "savedJobs", jobId));
+      removeRecord("savedJobs", `${user.uid}_${jobId}`);
       setSavedJobs((current) => current.filter((job) => job.id !== jobId));
     } catch (removeError) {
       setError(removeError.message || "Unable to remove the saved job.");
@@ -224,7 +194,7 @@ function StudentDashboard({ onNavigate }) {
   }
 
   const profilePercent = Math.round(
-    [profile?.displayName, profile?.phone, profile?.education, profile?.skills?.length, profile?.resumePath]
+    [profile?.displayName, profile?.phone, profile?.education, profile?.skills?.length, profile?.resumeName]
       .filter(Boolean).length / 5 * 100
   );
 
@@ -257,9 +227,9 @@ function StudentDashboard({ onNavigate }) {
               <label className="portal-field">Full name<input required minLength="2" maxLength="100" value={form.displayName || ""} onChange={(event) => setForm({ ...form, displayName: event.target.value })} /></label>
               <label className="portal-field">Email address<input value={user.email || ""} disabled /></label>
               <label className="portal-field">Profile picture
-                {profile?.photoURL && <img className="student-profile-picture" src={profile.photoURL} alt="Your profile" />}
+                {profile?.photoFileName && <small>Selected file: {profile.photoFileName}</small>}
                 <input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadProfilePicture} disabled={busy} />
-                <small>PNG, JPEG, or WebP; less than 2 MB.</small>
+                <small>PNG, JPEG, or WebP; less than 2 MB. Selection is local only; the file is not uploaded.</small>
               </label>
               <label className="portal-field">Phone<input type="tel" value={form.phone || ""} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label>
               <label className="portal-field">Education<input value={form.education || ""} placeholder="Degree, institution, graduation year" onChange={(event) => setForm({ ...form, education: event.target.value })} /></label>
@@ -267,9 +237,9 @@ function StudentDashboard({ onNavigate }) {
               <label className="portal-field">Career interests <small>Separate items with commas.</small><textarea rows="3" value={form.interests || ""} onChange={(event) => setForm({ ...form, interests: event.target.value })} /></label>
               <div className="portal-field">
                 Resume
-                {profile?.resumePath && <p className="portal-success">A resume is stored privately and can be shared with employers you apply to.</p>}
+                {profile?.resumeName && <p className="portal-success">Selected file: {profile.resumeName}</p>}
                 <input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={uploadResume} disabled={busy} />
-                <small>PDF or DOCX, less than 5 MB. Only you, administrators, and employers you apply to can access it.</small>
+                <small>PDF or DOCX, less than 5 MB. Selection is local only; the file is not uploaded or shared.</small>
               </div>
               <button className="portal-primary-button" type="submit" disabled={busy}>{busy ? "Saving..." : "Save profile"}</button>
             </form>
@@ -336,20 +306,14 @@ function EmployerDashboard({ onNavigate }) {
   const [error, setError] = useState("");
 
   const refresh = useCallback(async () => {
-    if (!db || !user) return;
+    if (!user) return;
     setLoading(true);
     setError("");
     try {
-      const [companySnapshot, jobSnapshot, applicationSnapshot, categorySnapshot] = await Promise.all([
-        getDoc(doc(db, "companies", user.uid)),
-        getDocs(query(collection(db, "jobs"), where("employerId", "==", user.uid))),
-        getDocs(query(collection(db, "applications"), where("employerId", "==", user.uid))),
-        getDocs(collection(db, "categories")),
-      ]);
-      setCompany(companySnapshot.exists() ? companySnapshot.data() : {});
-      setJobs(jobSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
-      setApplications(applicationSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
-      setCategoryOptions(categorySnapshot.docs.map((item) => item.data().name).filter(Boolean));
+      setCompany(getRecord("companies", user.uid) || {});
+      setJobs(getRecords("jobs").filter((item) => item.employerId === user.uid));
+      setApplications(getRecords("applications").filter((item) => item.employerId === user.uid));
+      setCategoryOptions(getRecords("categories").map((item) => item.name).filter(Boolean));
     } catch (loadError) {
       setError(loadError.message || "Unable to load your employer workspace.");
     } finally {
@@ -375,12 +339,12 @@ function EmployerDashboard({ onNavigate }) {
     setError("");
     setMessage("");
     try {
-      await setDoc(doc(db, "companies", user.uid), {
+      saveRecord("companies", user.uid, {
         ...company,
         ownerId: user.uid,
         contactEmail: company.contactEmail || user.email,
         isPublic: true,
-        updatedAt: serverTimestamp(),
+        updatedAt: new Date().toISOString(),
       }, { merge: true });
       setMessage("Company profile updated.");
       await refresh();
@@ -400,28 +364,24 @@ function EmployerDashboard({ onNavigate }) {
       return;
     }
     if (!["image/png", "image/jpeg", "image/webp"].includes(file.type) || file.size >= 2 * 1024 * 1024) {
-      setError("Upload a PNG, JPEG, or WebP logo smaller than 2 MB.");
+      setError("Choose a PNG, JPEG, or WebP logo smaller than 2 MB.");
       event.target.value = "";
       return;
     }
     setBusy(true);
     setError("");
     try {
-      const extension = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
-      const path = `company-logos/${user.uid}/logo-${Date.now()}.${extension}`;
-      const logoRef = ref(storage, path);
-      await uploadBytes(logoRef, file, { contentType: file.type });
-      const logoUrl = await getDownloadURL(logoRef);
-      await setDoc(doc(db, "companies", user.uid), {
+      const logoFileName = file.name;
+      saveRecord("companies", user.uid, {
         ...company,
         ownerId: user.uid,
-        logoPath: path,
-        logoUrl,
+        logoFileName,
+        logoUrl: "",
         isPublic: true,
-        updatedAt: serverTimestamp(),
+        updatedAt: new Date().toISOString(),
       }, { merge: true });
-      setCompany((current) => ({ ...current, logoPath: path, logoUrl }));
-      setMessage("Company logo uploaded.");
+      setCompany((current) => ({ ...current, logoFileName, logoUrl: "" }));
+      setMessage("Logo selected for this demo. The file was not uploaded or saved.");
     } catch (uploadError) {
       setError(uploadError.message || "Unable to upload the company logo.");
     } finally {
@@ -489,16 +449,17 @@ function EmployerDashboard({ onNavigate }) {
       sourceUrl: company.website || jobForm.applicationUrl.trim(),
       kind: "employer",
       employerId: user.uid,
-      status: "pending",
-      updatedAt: serverTimestamp(),
+      status: "approved",
+      updatedAt: new Date().toISOString(),
     };
     try {
       if (editingJob) {
-        await updateDoc(doc(db, "jobs", editingJob), payload);
-        setMessage("Listing saved and sent back for admin review.");
+        saveRecord("jobs", editingJob, payload, { merge: true });
+        setMessage("Listing updated in this browser demo.");
       } else {
-        await addDoc(collection(db, "jobs"), { ...payload, createdAt: serverTimestamp() });
-        setMessage("Listing submitted for admin approval.");
+        const jobId = `job-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        saveRecord("jobs", jobId, { ...payload, createdAt: new Date().toISOString() });
+        setMessage("Listing published in this browser demo.");
       }
       setEditingJob(null);
       await refresh();
@@ -512,7 +473,7 @@ function EmployerDashboard({ onNavigate }) {
   async function removeJob(job) {
     if (!window.confirm(`Delete "${job.title}"? This will not remove application history.`)) return;
     try {
-      await deleteDoc(doc(db, "jobs", job.id));
+      removeRecord("jobs", job.id);
       setJobs((current) => current.filter((item) => item.id !== job.id));
     } catch (deleteError) {
       setError(deleteError.message || "Unable to delete this listing.");
@@ -522,31 +483,13 @@ function EmployerDashboard({ onNavigate }) {
   async function changeApplicationStatus(application, status) {
     setError("");
     try {
-      await updateDoc(doc(db, "applications", application.id), {
+      saveRecord("applications", application.id, {
         status,
-        updatedAt: serverTimestamp(),
-      });
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
       setApplications((current) => current.map((item) => item.id === application.id ? { ...item, status } : item));
     } catch (statusError) {
       setError(statusError.message || "Unable to update this application.");
-    }
-  }
-
-  async function downloadResume(application) {
-    if (!application.resumePath) {
-      setError("This applicant has not attached a resume.");
-      return;
-    }
-    try {
-      const file = await getBlob(ref(storage, application.resumePath));
-      const url = URL.createObjectURL(file);
-      const link = document.createElement("a");
-      link.href = url;
-      link.download = `${application.studentName || "applicant"}-resume`;
-      link.click();
-      window.setTimeout(() => URL.revokeObjectURL(url), 30000);
-    } catch (downloadError) {
-      setError(downloadError.message || "Unable to access this applicant's resume.");
     }
   }
 
@@ -579,9 +522,9 @@ function EmployerDashboard({ onNavigate }) {
               <span className="portal-kicker">COMPANY PROFILE</span><h2>Tell students about your organization</h2>
               <label className="portal-field">Company name<input required value={company.name || ""} onChange={(event) => setCompanyField("name", event.target.value)} /></label>
               <label className="portal-field">Company logo
-                {company.logoPath && <small>Logo uploaded. Replace it by choosing another image.</small>}
+                {company.logoFileName && <small>Selected file: {company.logoFileName}</small>}
                 <input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadCompanyLogo} disabled={busy} />
-                <small>PNG, JPEG, or WebP; less than 2 MB.</small>
+                <small>PNG, JPEG, or WebP; less than 2 MB. Selection is local only; the file is not uploaded.</small>
               </label>
               <label className="portal-field">Industry<input value={company.industry || ""} onChange={(event) => setCompanyField("industry", event.target.value)} /></label>
               <label className="portal-field">Company description<textarea rows="5" maxLength="4000" value={company.description || ""} onChange={(event) => setCompanyField("description", event.target.value)} /></label>
@@ -625,7 +568,7 @@ function EmployerDashboard({ onNavigate }) {
                     <article className="portal-record applicant-record" key={application.id}>
                       <span className="portal-company-mark">{application.studentName?.charAt(0) || "S"}</span>
                       <div className="portal-record-copy"><strong>{application.studentName || "Student applicant"}</strong><span>{application.jobTitle} · {application.company}</span><small>{application.studentEmail}</small></div>
-                      {application.resumePath && <button className="portal-secondary-button" type="button" onClick={() => downloadResume(application)}>Download resume</button>}
+                      {application.resumeName && <small>Resume selected by applicant: {application.resumeName}. File sharing is unavailable in this demo.</small>}
                       <label className="portal-field compact-field">Status<select value={application.status} onChange={(event) => changeApplicationStatus(application, event.target.value)}><option value="applied">Applied</option><option value="under-review">Under review</option><option value="shortlisted">Shortlisted</option><option value="rejected">Rejected</option><option value="accepted">Accepted</option></select></label>
                     </article>
                   ))}
@@ -672,26 +615,17 @@ function AdminDashboard({ onNavigate }) {
   const [message, setMessage] = useState("");
 
   const refresh = useCallback(async () => {
-    if (!db || !user) return;
+    if (!user) return;
     setLoading(true);
     setError("");
     try {
-      const [userSnapshot, companySnapshot, jobSnapshot, applicationSnapshot, categorySnapshot, reportSnapshot, settingsSnapshot] = await Promise.all([
-        getDocs(collection(db, "users")),
-        getDocs(collection(db, "companies")),
-        getDocs(collection(db, "jobs")),
-        getDocs(collection(db, "applications")),
-        getDocs(collection(db, "categories")),
-        getDocs(collection(db, "reports")),
-        getDoc(doc(db, "settings", "platform")),
-      ]);
-      setUsers(userSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
-      setCompanies(companySnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
-      setJobs(jobSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
-      setApplications(applicationSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
-      setCategories(categorySnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
-      setReports(reportSnapshot.docs.map((item) => ({ id: item.id, ...item.data() })));
-      if (settingsSnapshot.exists()) setSettings((current) => ({ ...current, ...settingsSnapshot.data() }));
+      setUsers(getRecords("users"));
+      setCompanies(getRecords("companies"));
+      setJobs(getRecords("jobs"));
+      setApplications(getRecords("applications"));
+      setCategories(getRecords("categories"));
+      setReports(getRecords("reports"));
+      setSettings((current) => ({ ...current, ...(getRecord("settings", "platform") || {}) }));
     } catch (loadError) {
       setError(loadError.message || "Unable to load administrator records.");
     } finally {
@@ -705,14 +639,13 @@ function AdminDashboard({ onNavigate }) {
 
   async function setUserStatus(userId, status) {
     try {
-      await updateDoc(doc(db, "users", userId), { status, updatedAt: serverTimestamp() });
+      saveRecord("users", userId, { status, updatedAt: new Date().toISOString() }, { merge: true });
       setUsers((current) => current.map((item) => item.id === userId ? { ...item, status } : item));
       const managedEmployer = users.find((item) => item.id === userId && item.role === "employer");
       if (managedEmployer && status === "suspended") {
-        const employerJobs = await getDocs(query(collection(db, "jobs"), where("employerId", "==", userId)));
-        await Promise.all(employerJobs.docs
-          .filter((job) => job.data().status === "approved")
-          .map((job) => updateDoc(job.ref, { status: "pending", updatedAt: serverTimestamp() })));
+        getRecords("jobs")
+          .filter((job) => job.employerId === userId && job.status === "approved")
+          .forEach((job) => saveRecord("jobs", job.id, { status: "pending", updatedAt: new Date().toISOString() }, { merge: true }));
         setJobs((current) => current.map((job) => job.employerId === userId && job.status === "approved" ? { ...job, status: "pending" } : job));
       }
     } catch (updateError) {
@@ -722,7 +655,7 @@ function AdminDashboard({ onNavigate }) {
 
   async function updateJobStatus(job, status) {
     try {
-      await updateDoc(doc(db, "jobs", job.id), { status, reviewedAt: serverTimestamp(), reviewedBy: user.uid });
+      saveRecord("jobs", job.id, { status, reviewedAt: new Date().toISOString(), reviewedBy: user.uid }, { merge: true });
       setJobs((current) => current.map((item) => item.id === job.id ? { ...item, status } : item));
       setMessage(`"${job.title}" marked ${status}.`);
     } catch (updateError) {
@@ -733,12 +666,12 @@ function AdminDashboard({ onNavigate }) {
   async function reverifyJob(job) {
     if (!window.confirm(`Confirm that "${job.title}" is still open on its original source page?`)) return;
     try {
-      await updateDoc(doc(db, "jobs", job.id), {
-        verifiedAt: serverTimestamp(),
+      saveRecord("jobs", job.id, {
+        verifiedAt: new Date().toISOString(),
         status: "approved",
-        reviewedAt: serverTimestamp(),
+        reviewedAt: new Date().toISOString(),
         reviewedBy: user.uid,
-      });
+      }, { merge: true });
       setJobs((current) => current.map((item) => item.id === job.id ? {
         ...item,
         verifiedAt: new Date(),
@@ -753,7 +686,7 @@ function AdminDashboard({ onNavigate }) {
   async function removeJob(job) {
     if (!window.confirm(`Remove "${job.title}" from listings?`)) return;
     try {
-      await deleteDoc(doc(db, "jobs", job.id));
+      removeRecord("jobs", job.id);
       setJobs((current) => current.filter((item) => item.id !== job.id));
     } catch (deleteError) {
       setError(deleteError.message || "Unable to remove this listing.");
@@ -766,11 +699,11 @@ function AdminDashboard({ onNavigate }) {
     const description = window.prompt("Edit opportunity description:", job.description);
     if (description === null || !description.trim()) return;
     try {
-      await updateDoc(doc(db, "jobs", job.id), {
+      saveRecord("jobs", job.id, {
         title: title.trim(),
         description: description.trim(),
-        updatedAt: serverTimestamp(),
-      });
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
       setJobs((current) => current.map((item) => item.id === job.id ? {
         ...item,
         title: title.trim(),
@@ -788,7 +721,7 @@ function AdminDashboard({ onNavigate }) {
     if (!name) return;
     const id = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
     try {
-      await setDoc(doc(db, "categories", id), { name, createdAt: serverTimestamp() });
+      saveRecord("categories", id, { name, createdAt: new Date().toISOString() });
       setCategoryName("");
       setCategories((current) => [...current.filter((item) => item.id !== id), { id, name }]);
       setMessage("Category added.");
@@ -801,7 +734,7 @@ function AdminDashboard({ onNavigate }) {
     const name = window.prompt("Edit category name:", category.name);
     if (name === null || !name.trim()) return;
     try {
-      await updateDoc(doc(db, "categories", category.id), { name: name.trim() });
+      saveRecord("categories", category.id, { name: name.trim() }, { merge: true });
       setCategories((current) => current.map((item) => item.id === category.id ? { ...item, name: name.trim() } : item));
     } catch (editError) {
       setError(editError.message || "Unable to update this category.");
@@ -811,7 +744,7 @@ function AdminDashboard({ onNavigate }) {
   async function removeCategory(category) {
     if (!window.confirm(`Delete the "${category.name}" category?`)) return;
     try {
-      await deleteDoc(doc(db, "categories", category.id));
+      removeRecord("categories", category.id);
       setCategories((current) => current.filter((item) => item.id !== category.id));
     } catch (deleteError) {
       setError(deleteError.message || "Unable to remove this category.");
@@ -820,7 +753,7 @@ function AdminDashboard({ onNavigate }) {
 
   async function closeReport(report) {
     try {
-      await updateDoc(doc(db, "reports", report.id), { status: "resolved", resolvedAt: serverTimestamp() });
+      saveRecord("reports", report.id, { status: "resolved", resolvedAt: new Date().toISOString() }, { merge: true });
       setReports((current) => current.map((item) => item.id === report.id ? { ...item, status: "resolved" } : item));
     } catch (updateError) {
       setError(updateError.message || "Unable to update this report.");
@@ -830,9 +763,9 @@ function AdminDashboard({ onNavigate }) {
   async function saveSettings(event) {
     event.preventDefault();
     try {
-      await setDoc(doc(db, "settings", "platform"), {
+      saveRecord("settings", "platform", {
         ...settings,
-        updatedAt: serverTimestamp(),
+        updatedAt: new Date().toISOString(),
         updatedBy: user.uid,
       }, { merge: true });
       setMessage("Platform settings saved.");

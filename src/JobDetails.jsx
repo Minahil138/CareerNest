@@ -1,8 +1,6 @@
 import { useEffect, useState } from "react";
-import { addDoc, collection, deleteDoc, doc, getDoc, serverTimestamp, setDoc } from "firebase/firestore";
-import { getBlob, ref, uploadBytes } from "firebase/storage";
 import { useAuth } from "./useAuth";
-import { db, storage } from "./firebase";
+import { getRecord, removeRecord, saveRecord } from "./localData";
 import { useJobs } from "./useJobs";
 import "./Portal.css";
 
@@ -17,24 +15,19 @@ function JobDetails({ jobId, onNavigate }) {
   const job = jobs.find((item) => item.id === jobId);
 
   useEffect(() => {
-    let active = true;
-    if (!user || !db || role !== "student" || !jobId) return undefined;
-    Promise.all([
-      getDoc(doc(db, "applications", `${jobId}_${user.uid}`)),
-      getDoc(doc(db, "users", user.uid, "savedJobs", jobId)),
-    ])
-      .then(([application, savedJob]) => {
-        if (active) {
-          setAlreadyTracking(application.exists());
-          setAlreadySaved(savedJob.exists());
-        }
-      })
-      .catch((loadError) => {
-        if (active) setActionError(loadError.message || "Unable to load your opportunity status.");
-      });
-    return () => {
-      active = false;
-    };
+    if (!user || role !== "student" || !jobId) {
+      setAlreadyTracking(false);
+      setAlreadySaved(false);
+      return undefined;
+    }
+    try {
+      setAlreadyTracking(Boolean(getRecord("applications", `${jobId}_${user.uid}`)));
+      setAlreadySaved(Boolean(getRecord("savedJobs", `${user.uid}_${jobId}`)));
+      setActionError("");
+    } catch (loadError) {
+      setActionError(loadError.message || "Unable to load your local opportunity status.");
+    }
+    return undefined;
   }, [user, role, jobId]);
 
   async function saveJob() {
@@ -46,15 +39,16 @@ function JobDetails({ jobId, onNavigate }) {
     }
     setSaving(true);
     try {
-      const savedRef = doc(db, "users", user.uid, "savedJobs", job.id);
+      const savedId = `${user.uid}_${job.id}`;
       if (alreadySaved) {
-        await deleteDoc(savedRef);
+        removeRecord("savedJobs", savedId);
         setAlreadySaved(false);
         setNotice("Removed from your saved opportunities.");
       } else {
-        await setDoc(savedRef, {
+        saveRecord("savedJobs", savedId, {
+          userId: user.uid,
           jobId: job.id,
-          savedAt: serverTimestamp(),
+          savedAt: new Date().toISOString(),
         });
         setAlreadySaved(true);
         setNotice("Saved to your student dashboard.");
@@ -79,26 +73,14 @@ function JobDetails({ jobId, onNavigate }) {
     setSaving(true);
     try {
       const applicationId = `${job.id}_${user.uid}`;
-      const existing = await getDoc(doc(db, "applications", applicationId));
-      if (existing.exists()) {
+      const existing = getRecord("applications", applicationId);
+      if (existing) {
         setAlreadyTracking(true);
         setNotice("This application is already in your tracker.");
         return;
       }
 
-      let resumePath = "";
-      if (profile?.resumePath && storage) {
-        const source = ref(storage, profile.resumePath);
-        const resumeBlob = await getBlob(source);
-        const fileName = profile.resumePath.split("/").pop() || "resume.pdf";
-        const destinationPath = `resumes/${user.uid}/applications/${job.id}/${fileName}`;
-        await uploadBytes(ref(storage, destinationPath), resumeBlob, {
-          contentType: resumeBlob.type || "application/pdf",
-        });
-        resumePath = destinationPath;
-      }
-
-      await setDoc(doc(db, "applications", applicationId), {
+      saveRecord("applications", applicationId, {
         jobId: job.id,
         studentId: user.uid,
         employerId: job.employerId ?? null,
@@ -106,10 +88,10 @@ function JobDetails({ jobId, onNavigate }) {
         company: job.company,
         studentName: profile?.displayName || user.displayName || "",
         studentEmail: user.email || "",
-        resumePath,
+        resumeName: profile?.resumeName || "",
         status: "applied",
-        createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp(),
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
       });
       setAlreadyTracking(true);
       setNotice("Application added to your tracker.");
@@ -130,13 +112,14 @@ function JobDetails({ jobId, onNavigate }) {
     setActionError("");
     setNotice("");
     try {
-      await addDoc(collection(db, "reports"), {
+      const reportId = `report-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      saveRecord("reports", reportId, {
         reporterId: user.uid,
         jobId: job.id,
         reason: reason.trim().slice(0, 120),
         details: "",
         status: "open",
-        createdAt: serverTimestamp(),
+        createdAt: new Date().toISOString(),
       });
       setNotice("Thank you. The listing has been sent to the review team.");
     } catch (reportError) {

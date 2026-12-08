@@ -1,8 +1,7 @@
 
 import { useEffect, useMemo, useState } from "react";
-import { collection, deleteDoc, doc, getDocs, serverTimestamp, setDoc } from "firebase/firestore";
 import { useAuth } from "./useAuth";
-import { db } from "./firebase";
+import { getRecords, removeRecord, saveRecord } from "./localData";
 import { useJobs } from "./useJobs";
 import "./Jobs.css";
 
@@ -24,21 +23,19 @@ function Jobs({ onNavigate }) {
   const skills = useMemo(() => Array.from(new Set(jobs.flatMap((job) => job.skills || []).filter(Boolean))).sort(), [jobs]);
 
   useEffect(() => {
-    let active = true;
-    if (!user || role !== "student" || !db) {
+    if (!user || role !== "student") {
       setSavedJobs([]);
       return undefined;
     }
-    getDocs(collection(db, "users", user.uid, "savedJobs"))
-      .then((snapshot) => {
-        if (active) setSavedJobs(snapshot.docs.map((savedJob) => savedJob.id));
-      })
-      .catch((error) => {
-        if (active) setSaveError(error.message || "Unable to load saved opportunities.");
-      });
-    return () => {
-      active = false;
-    };
+    try {
+      setSavedJobs(getRecords("savedJobs")
+        .filter((savedJob) => savedJob.userId === user.uid)
+        .map((savedJob) => savedJob.jobId));
+      setSaveError("");
+    } catch (error) {
+      setSaveError(error.message || "Unable to load saved opportunities.");
+    }
+    return undefined;
   }, [user, role]);
 
   const filteredJobs = useMemo(() => {
@@ -81,12 +78,12 @@ function Jobs({ onNavigate }) {
     }
     setSaveError("");
     try {
-      const savedRef = doc(db, "users", user.uid, "savedJobs", jobId);
+      const savedId = `${user.uid}_${jobId}`;
       if (savedJobs.includes(jobId)) {
-        await deleteDoc(savedRef);
+        removeRecord("savedJobs", savedId);
         setSavedJobs((current) => current.filter((id) => id !== jobId));
       } else {
-        await setDoc(savedRef, { jobId, savedAt: serverTimestamp() });
+        saveRecord("savedJobs", savedId, { userId: user.uid, jobId, savedAt: new Date().toISOString() });
         setSavedJobs((current) => [...current, jobId]);
       }
     } catch (saveErrorValue) {
