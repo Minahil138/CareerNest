@@ -22,6 +22,7 @@ function CareerNestApp() {
   const initialRoute = readRoute();
   const [currentPage, setCurrentPage] = useState(initialRoute.page);
   const [selectedJobId, setSelectedJobId] = useState(initialRoute.jobId);
+  const [jobSearch, setJobSearch] = useState({ search: initialRoute.search || "", location: initialRoute.location || "" });
   const { user, role, loading: authLoading } = useAuth();
 
   const navigateTo = useCallback((page, value = null) => {
@@ -30,6 +31,7 @@ function CareerNestApp() {
     window.history.pushState({}, "", `#/${path}`);
     setCurrentPage(page);
     if (page === "job-details") setSelectedJobId(value);
+    if (page === "jobs") setJobSearch(value && typeof value === "object" ? value : { search: "", location: "" });
     window.scrollTo({ top: 0, behavior: "smooth" });
   }, []);
 
@@ -38,6 +40,7 @@ function CareerNestApp() {
       const route = readRoute();
       setCurrentPage(route.page);
       setSelectedJobId(route.jobId);
+      setJobSearch({ search: route.search || "", location: route.location || "" });
     };
     window.addEventListener("popstate", handleLocationChange);
     window.addEventListener("hashchange", handleLocationChange);
@@ -67,7 +70,7 @@ function CareerNestApp() {
   } else if (currentPage === "job-details") {
     pageContent = <JobDetails jobId={selectedJobId} onNavigate={navigateTo} />;
   } else if (currentPage === "jobs") {
-    pageContent = <Jobs onNavigate={navigateTo} />;
+    pageContent = <Jobs onNavigate={navigateTo} initialSearch={jobSearch.search} initialLocation={jobSearch.location} />;
   } else if (currentPage === "careers") {
     pageContent = <Careers onNavigate={navigateTo} />;
   } else if (currentPage === "about") {

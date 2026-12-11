@@ -1,3 +1,4 @@
+import { useState } from "react";
 import OpportunityBoard from "../../jobs/components/OpportunityBoard";
 import { useAuth } from "../../auth/hooks/useAuth";
 import { useJobs } from "../../jobs/hooks/useJobs";
@@ -11,17 +12,22 @@ const categories = [
 ];
 
 function HomePage({ onNavigate }) {
+  const [searchTerm, setSearchTerm] = useState("");
+  const [searchLocation, setSearchLocation] = useState("");
   const { user, role, logout } = useAuth();
-  const { jobs: opportunities } = useJobs();
+  const { jobs: opportunities, loading: jobsLoading, error: jobsError } = useJobs();
   const featuredJobs = opportunities.slice(0, 3).map((job, index) => ({
     id: job.id,
     company: job.company,
     role: job.title,
     type: job.type,
     location: job.location,
-    salary: job.salary || "See posting",
+    salary: job.salary || "",
     initials: job.companyInitial,
     color: ["mint", "peach", "lavender"][index],
+    source: job.source,
+    sourceUrl: job.sourceUrl,
+    applicationUrl: job.applicationUrl,
   }));
 
   return (
@@ -126,7 +132,7 @@ function HomePage({ onNavigate }) {
               className="search-bar"
               onSubmit={(event) => {
                 event.preventDefault();
-                onNavigate("jobs");
+                onNavigate("jobs", { search: searchTerm, location: searchLocation });
               }}
             >
               <label className="search-field">
@@ -135,6 +141,8 @@ function HomePage({ onNavigate }) {
                   type="search"
                   placeholder="Job title or keyword"
                   aria-label="Job title or keyword"
+                  value={searchTerm}
+                  onChange={(event) => setSearchTerm(event.target.value)}
                 />
               </label>
 
@@ -146,6 +154,8 @@ function HomePage({ onNavigate }) {
                   type="text"
                   placeholder="City or remote"
                   aria-label="City or remote"
+                  value={searchLocation}
+                  onChange={(event) => setSearchLocation(event.target.value)}
                 />
               </label>
 
@@ -163,7 +173,7 @@ function HomePage({ onNavigate }) {
                 href="#jobs"
                 onClick={(event) => {
                   event.preventDefault();
-                  onNavigate("jobs");
+                  onNavigate("jobs", { search: "Software Intern" });
                 }}
               >
                 Software Intern
@@ -172,7 +182,7 @@ function HomePage({ onNavigate }) {
                 href="#jobs"
                 onClick={(event) => {
                   event.preventDefault();
-                  onNavigate("jobs");
+                  onNavigate("jobs", { search: "UI/UX Design" });
                 }}
               >
                 UI/UX Design
@@ -181,7 +191,7 @@ function HomePage({ onNavigate }) {
                 href="#jobs"
                 onClick={(event) => {
                   event.preventDefault();
-                  onNavigate("jobs");
+                  onNavigate("jobs", { search: "Data Analyst" });
                 }}
               >
                 Data Analyst
@@ -212,10 +222,8 @@ function HomePage({ onNavigate }) {
         <section className="featured-section" id="featured-jobs">
           <div className="section-heading">
             <div>
-              <span className="section-kicker">HANDPICKED FOR YOU</span>
-              <h2>
-                Opportunities worth <span>exploring.</span>
-              </h2>
+              <span className="section-kicker">LIVE FROM PUBLIC JOB FEEDS</span>
+              <h2>Live opportunities worth <span>exploring.</span></h2>
               <p>
                 Take a look at roles where you can learn, contribute,
                 and grow.
@@ -236,7 +244,7 @@ function HomePage({ onNavigate }) {
 
           <div className="jobs-grid">
             {featuredJobs.map((job) => (
-              <article className="job-card" key={job.role}>
+              <article className="job-card" key={job.id}>
                 <div className="job-card-top">
                   <div className={`company-logo ${job.color}`}>
                     {job.initials}
@@ -259,8 +267,9 @@ function HomePage({ onNavigate }) {
 
                 <div className="job-meta">
                   <span>⌖ {job.location}</span>
-                  <span>◷ {job.salary}</span>
+                  {job.salary && <span>◷ {job.salary}</span>}
                 </div>
+                {job.source && <p className="job-card-source">Source: <a href={job.sourceUrl} target="_blank" rel="noreferrer">{job.source} ↗</a></p>}
 
                 <a
                   className="job-card-link"
@@ -272,9 +281,11 @@ function HomePage({ onNavigate }) {
                 >
                   View opportunity <span>↗</span>
                 </a>
+                {job.applicationUrl && <a className="job-card-apply" href={job.applicationUrl} target="_blank" rel="noreferrer">Apply / original posting ↗</a>}
               </article>
             ))}
           </div>
+          {!featuredJobs.length && <p className="home-jobs-status" role={jobsError ? "alert" : "status"}>{jobsLoading ? "Loading live job feeds…" : jobsError || "No live listings are currently available."}</p>}
         </section>
 
         <section className="section categories-section" id="categories">

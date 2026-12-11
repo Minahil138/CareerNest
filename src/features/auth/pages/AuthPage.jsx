@@ -140,7 +140,7 @@ function AuthPage({ page, onNavigate }) {
 
           {adminOnly ? (
             <button className="portal-primary-button" type="button" onClick={previewAdminDashboard} disabled={busy}>
-              {busy ? "Please wait..." : "Preview admin dashboard"}
+              {busy ? "Please wait..." : "Open demo admin dashboard"}
             </button>
           ) : (
             <button className="portal-primary-button" type="submit" disabled={busy}>

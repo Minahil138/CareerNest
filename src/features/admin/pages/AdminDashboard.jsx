@@ -28,6 +28,10 @@ function AdminDashboard({ onNavigate }) {
   const [reports, setReports] = useState([]);
   const [settings, setSettings] = useState({ name: "CareerNest", supportEmail: "", mission: "" });
   const [categoryName, setCategoryName] = useState("");
+  const [editingJob, setEditingJob] = useState(null);
+  const [jobEditForm, setJobEditForm] = useState({ title: "", description: "" });
+  const [editingCategory, setEditingCategory] = useState(null);
+  const [categoryEditName, setCategoryEditName] = useState("");
   const [search, setSearch] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -82,26 +86,6 @@ function AdminDashboard({ onNavigate }) {
     }
   }
 
-  async function reverifyJob(job) {
-    if (!window.confirm(`Confirm that "${job.title}" is still open on its original source page?`)) return;
-    try {
-      saveRecord("jobs", job.id, {
-        verifiedAt: new Date().toISOString(),
-        status: "approved",
-        reviewedAt: new Date().toISOString(),
-        reviewedBy: user.uid,
-      }, { merge: true });
-      setJobs((current) => current.map((item) => item.id === job.id ? {
-        ...item,
-        verifiedAt: new Date(),
-        status: "approved",
-      } : item));
-      setMessage(`"${job.title}" marked as re-verified.`);
-    } catch (verifyError) {
-      setError(verifyError.message || "Unable to update verification date.");
-    }
-  }
-
   async function removeJob(job) {
     if (!window.confirm(`Remove "${job.title}" from listings?`)) return;
     try {
@@ -112,22 +96,26 @@ function AdminDashboard({ onNavigate }) {
     }
   }
 
-  async function editJob(job) {
-    const title = window.prompt("Edit opportunity title:", job.title);
-    if (title === null || !title.trim()) return;
-    const description = window.prompt("Edit opportunity description:", job.description);
-    if (description === null || !description.trim()) return;
+  function editJob(job) {
+    setEditingJob(job.id);
+    setJobEditForm({ title: job.title || "", description: job.description || "" });
+    setError("");
+  }
+
+  async function saveJobEdit(event) {
+    event.preventDefault();
+    if (!jobEditForm.title.trim() || !jobEditForm.description.trim()) {
+      setError("Enter both a title and description before saving.");
+      return;
+    }
     try {
-      saveRecord("jobs", job.id, {
-        title: title.trim(),
-        description: description.trim(),
+      saveRecord("jobs", editingJob, {
+        title: jobEditForm.title.trim(),
+        description: jobEditForm.description.trim(),
         updatedAt: new Date().toISOString(),
       }, { merge: true });
-      setJobs((current) => current.map((item) => item.id === job.id ? {
-        ...item,
-        title: title.trim(),
-        description: description.trim(),
-      } : item));
+      setJobs((current) => current.map((item) => item.id === editingJob ? { ...item, ...jobEditForm, title: jobEditForm.title.trim(), description: jobEditForm.description.trim() } : item));
+      setEditingJob(null);
       setMessage("Opportunity updated.");
     } catch (editError) {
       setError(editError.message || "Unable to update this opportunity.");
@@ -149,12 +137,20 @@ function AdminDashboard({ onNavigate }) {
     }
   }
 
-  async function editCategory(category) {
-    const name = window.prompt("Edit category name:", category.name);
-    if (name === null || !name.trim()) return;
+  function editCategory(category) {
+    setEditingCategory(category.id);
+    setCategoryEditName(category.name || "");
+  }
+
+  async function saveCategoryEdit(event) {
+    event.preventDefault();
+    const name = categoryEditName.trim();
+    if (!name) return;
     try {
-      saveRecord("categories", category.id, { name: name.trim() }, { merge: true });
-      setCategories((current) => current.map((item) => item.id === category.id ? { ...item, name: name.trim() } : item));
+      saveRecord("categories", editingCategory, { name }, { merge: true });
+      setCategories((current) => current.map((item) => item.id === editingCategory ? { ...item, name } : item));
+      setEditingCategory(null);
+      setMessage("Category updated.");
     } catch (editError) {
       setError(editError.message || "Unable to update this category.");
     }
@@ -212,10 +208,11 @@ function AdminDashboard({ onNavigate }) {
                 <article className="portal-stat"><span>Pending approval</span><strong>{jobs.filter((item) => item.status === "pending").length}</strong></article>
                 <article className="portal-stat"><span>Approved</span><strong>{jobs.filter((item) => item.status === "approved" && isCurrentJob(item)).length}</strong></article>
                 <article className="portal-stat"><span>Applications</span><strong>{applications.length}</strong></article>
+                <article className="portal-stat"><span>Rejected jobs</span><strong>{jobs.filter((item) => item.status === "rejected").length}</strong></article>
               </div>
               <section className="portal-section">
                 <div className="portal-section-heading"><div><span className="portal-kicker">REVIEW QUEUE</span><h2>Recently submitted listings</h2></div><button className="portal-text-button" type="button" onClick={() => setTab("jobs")}>Manage all jobs →</button></div>
-                <AdminJobs jobs={jobs.filter((item) => item.status === "pending").slice(0, 5)} onStatus={updateJobStatus} onRemove={removeJob} onEdit={editJob} onReverify={reverifyJob} />
+                <AdminJobs jobs={jobs.filter((item) => item.status === "pending").slice(0, 5)} onStatus={updateJobStatus} onRemove={removeJob} onEdit={editJob} />
               </section>
               <section className="portal-section">
                 <div className="portal-section-heading"><div><span className="portal-kicker">PLATFORM ACTIVITY</span><h2>Recent registrations</h2></div><button className="portal-text-button" type="button" onClick={() => setTab("users")}>Manage users →</button></div>
@@ -244,14 +241,23 @@ function AdminDashboard({ onNavigate }) {
           {tab === "jobs" && (
             <section className="portal-section">
               <div className="portal-section-heading"><div><span className="portal-kicker">CONTENT MODERATION</span><h2>Manage opportunities</h2></div></div>
+              {editingJob && (
+                <form className="portal-card portal-form admin-inline-editor" onSubmit={saveJobEdit}>
+                  <h3>Edit opportunity</h3>
+                  <label className="portal-field">Title<input required maxLength="140" value={jobEditForm.title} onChange={(event) => setJobEditForm((current) => ({ ...current, title: event.target.value }))} /></label>
+                  <label className="portal-field">Description<textarea required rows="5" maxLength="5000" value={jobEditForm.description} onChange={(event) => setJobEditForm((current) => ({ ...current, description: event.target.value }))} /></label>
+                  <div className="portal-form-actions"><button className="portal-primary-button" type="submit">Save changes</button><button className="portal-secondary-button" type="button" onClick={() => setEditingJob(null)}>Cancel</button></div>
+                </form>
+              )}
               <input className="portal-search-input" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Search title, company, or status" />
-              <AdminJobs jobs={filteredJobs} onStatus={updateJobStatus} onRemove={removeJob} onEdit={editJob} onReverify={reverifyJob} />
+              <AdminJobs jobs={filteredJobs} onStatus={updateJobStatus} onRemove={removeJob} onEdit={editJob} />
             </section>
           )}
           {tab === "categories" && (
             <section className="portal-section">
               <div className="portal-section-heading"><div><span className="portal-kicker">DISCOVERY TAXONOMY</span><h2>Manage categories</h2></div></div>
               <form className="portal-inline-form" onSubmit={createCategory}><input value={categoryName} onChange={(event) => setCategoryName(event.target.value)} required maxLength="80" placeholder="New category name" /><button className="portal-primary-button">Add category</button></form>
+              {editingCategory && <form className="portal-inline-form admin-inline-editor" onSubmit={saveCategoryEdit}><input value={categoryEditName} onChange={(event) => setCategoryEditName(event.target.value)} required maxLength="80" aria-label="Category name" /><button className="portal-primary-button" type="submit">Save category</button><button className="portal-secondary-button" type="button" onClick={() => setEditingCategory(null)}>Cancel</button></form>}
               <div className="portal-record-list">{categories.map((category) => <article className="portal-record" key={category.id}><div className="portal-record-copy"><strong>{category.name}</strong><small>{category.id}</small></div><button className="portal-secondary-button" type="button" onClick={() => editCategory(category)}>Edit</button><button className="portal-text-button danger-text" type="button" onClick={() => removeCategory(category)}>Delete</button></article>)}</div>
             </section>
           )}
@@ -293,7 +299,7 @@ function AdminUsers({ users, onStatus }) {
   );
 }
 
-function AdminJobs({ jobs, onStatus, onRemove, onEdit, onReverify }) {
+function AdminJobs({ jobs, onStatus, onRemove, onEdit }) {
   if (!jobs.length) return <div className="portal-empty">No listings match this view.</div>;
   return (
     <div className="portal-record-list">
@@ -303,7 +309,6 @@ function AdminJobs({ jobs, onStatus, onRemove, onEdit, onReverify }) {
           <div className="portal-record-copy"><strong>{job.title}</strong><span>{job.company} · {job.location} · {job.kind}</span><small>{job.applicationUrl && <a href={job.applicationUrl} target="_blank" rel="noreferrer">Original application ↗</a>}</small></div>
           <button className="portal-secondary-button" type="button" onClick={() => onEdit(job)}>Edit</button>
           {job.status !== "approved" && <button className="portal-secondary-button" type="button" onClick={() => onStatus(job, "approved")}>Approve</button>}
-          {job.status === "approved" && job.kind === "curated" && <button className="portal-secondary-button" type="button" onClick={() => onReverify(job)}>Re-verify</button>}
           {job.status !== "rejected" && <button className="portal-text-button danger-text" type="button" onClick={() => onStatus(job, "rejected")}>Reject</button>}
           <button className="portal-text-button danger-text" type="button" onClick={() => onRemove(job)}>Delete</button>
         </article>

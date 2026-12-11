@@ -1,6 +1,6 @@
 # CareerNest
 
-CareerNest is a React/Vite student opportunity platform. Its current front end runs as a browser-local demo with curated opportunities, demo profiles, saved jobs, application tracking, and student/employer workspaces.
+CareerNest is a React/Vite student opportunity platform. The current release is a frontend-only browser demo with curated opportunities, student and employer workspaces, administrator moderation tools, saved jobs, and application tracking.
 
 ## Run locally
 
@@ -9,18 +9,18 @@ npm install
 npm run dev
 ```
 
-No environment variables or external service configuration are needed for the front-end demo.
+No environment variables or external service configuration are required for the frontend demo.
 
-## Demo behavior
+## Demo behavior and limitations
 
-- Public opportunity listings are read from `src/data/curatedJobs.js`.
-- Student and employer demo accounts, profiles, saved jobs, applications, and dashboard edits are stored in the current browser's local storage.
+- Curated public opportunities are defined in `src/data/curatedJobs.js` and are displayed only while their deadline and verification date remain current.
+- Student and employer demo accounts, profiles, saved jobs, applications, and dashboard changes are stored in the current browser's local storage. They are not shared between browsers or devices.
 - Demo passwords are neither checked nor stored. Do not enter real credentials.
+- Employer-created or edited listings are saved with `pending` status. They become visible in public job browsing only after the local admin demo approves them.
+- The Admin preview is for demonstrating the interface only. It is not secure administrator authentication. Real role permissions require a trusted backend.
 - File selections are not uploaded or saved. Resume sharing, profile images, and company logos require a backend and are not available in this demo.
-- The Admin UI is available from the footer's **Admin** link using the clearly labeled local preview; it is not real authentication or backend access.
-- Clearing this site's local storage removes demo accounts and changes.
-
-Backend setup scripts, configuration, and access rules are retained but are not connected to the front end.
+- Curated opportunities link to their original employer pages. Their live availability and eligibility should be checked on the employer's website before applying.
+- Clearing this site's local storage removes local demo accounts and changes.
 
 ## Verify
 
@@ -29,10 +29,13 @@ npm run lint
 npm run build
 ```
 
-## Main implementation files
+## Main implementation areas
 
-- `src/App.jsx`: page routing and home page.
-- `src/Jobs.jsx`, `src/JobDetails.jsx`, and `src/useJobs.js`: opportunity browsing and details.
-- `src/AuthContext.jsx` and `src/AuthPage.jsx`: browser-local demo accounts.
-- `src/localData.js`: browser-local demo data.
-- `src/Dashboard.jsx`: student and employer demo workspaces.
+- `src/app/`: application entry and hash-based navigation.
+- `src/features/home/`: landing page and homepage search.
+- `src/features/jobs/`: job browsing, filtering, details, saving, and application tracking.
+- `src/features/auth/`: browser-local demo accounts and role context.
+- `src/features/student/`: student dashboard.
+- `src/features/employer/`: company profile, listing submission, and applicant management.
+- `src/features/admin/`: user management, job moderation, categories, reports, and settings.
+- `src/services/localData.js`: browser-local demo data storage.

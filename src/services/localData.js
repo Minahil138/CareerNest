@@ -1,4 +1,3 @@
-import { curatedJobs } from "../data/curatedJobs";
 import { DEFAULT_JOB_CATEGORIES } from "../constants/jobCategories";
 
 const dataKey = "careernest-demo-data-v1";
@@ -7,7 +6,7 @@ const sessionKey = "careernest-demo-user-v1";
 const initialData = () => ({
   users: [],
   companies: [],
-  jobs: curatedJobs,
+  jobs: [],
   applications: [],
   savedJobs: [],
   categories: DEFAULT_JOB_CATEGORIES
@@ -23,7 +22,25 @@ function readData() {
     window.localStorage.setItem(dataKey, JSON.stringify(data));
     return data;
   }
-  return JSON.parse(stored);
+  try {
+    const parsed = JSON.parse(stored);
+    const defaults = initialData();
+    return {
+      ...defaults,
+      ...parsed,
+      users: Array.isArray(parsed.users) ? parsed.users : [],
+      companies: Array.isArray(parsed.companies) ? parsed.companies : [],
+      jobs: Array.isArray(parsed.jobs) ? parsed.jobs.filter((job) => job && typeof job === "object" && job.kind !== "curated") : defaults.jobs,
+      applications: Array.isArray(parsed.applications) ? parsed.applications : [],
+      savedJobs: Array.isArray(parsed.savedJobs) ? parsed.savedJobs : [],
+      categories: Array.isArray(parsed.categories) ? parsed.categories : defaults.categories,
+      reports: Array.isArray(parsed.reports) ? parsed.reports : [],
+    };
+  } catch {
+    const data = initialData();
+    window.localStorage.setItem(dataKey, JSON.stringify(data));
+    return data;
+  }
 }
 
 function writeData(data) {

@@ -1,12 +1,12 @@
 
 import "../styles/OpportunityBoard.css";
-import { curatedJobs } from "../../../data/curatedJobs";
 
 function OpportunityBoard({ onNavigate, opportunities }) {
-  const featured = opportunities[0] || curatedJobs[0];
-  const additionalOpportunities = opportunities.length
-    ? opportunities.slice(1, 4)
-    : curatedJobs.slice(1, 4);
+  const featured = opportunities[0];
+  const additionalOpportunities = opportunities.slice(1, 4);
+  if (!featured) {
+    return <div className="opportunity-board"><div className="opportunity-board-empty">Live listings from public job feeds will appear here.</div></div>;
+  }
   return (
     <div className="opportunity-board" aria-label="Career opportunities preview">
       <div className="board-glow" />
@@ -18,11 +18,11 @@ function OpportunityBoard({ onNavigate, opportunities }) {
       {/* Featured opportunity */}
       <article className="featured-opportunity">
         <div className="featured-top">
-          <div className="company-avatar technova-avatar">{featured.companyInitial}</div>
+          <div className="company-avatar technova-avatar">          {featured.companyInitial || featured.company?.charAt(0) || "J"}</div>
 
           <div className="featured-company">
             <div className="company-name">
-              {featured.company} <span className="verified-mark">✓</span>
+              {featured.company}
             </div>
             <span className="job-type-pill">{featured.type}</span>
           </div>
@@ -46,12 +46,13 @@ function OpportunityBoard({ onNavigate, opportunities }) {
         </div>
 
         <p className="featured-description">
-          {featured.description}
+          {featured.descriptionText || featured.description}
         </p>
 
         <div className="skill-tags">
-          {featured.skills.slice(0, 4).map((skill) => <span key={skill}>{skill}</span>)}
+          {(featured.skills || []).slice(0, 4).map((skill) => <span key={skill}>{skill}</span>)}
         </div>
+        {featured.sourceUrl && <a className="featured-source-link" href={featured.sourceUrl} target="_blank" rel="noreferrer">Source: {featured.source} ↗</a>}
 
         <button
           type="button"
@@ -60,10 +61,11 @@ function OpportunityBoard({ onNavigate, opportunities }) {
         >
           View Details <span aria-hidden="true">→</span>
         </button>
+        {featured.applicationUrl && <a className="featured-source-link" href={featured.applicationUrl} target="_blank" rel="noreferrer">Apply / original posting ↗</a>}
       </article>
 
       {/* Animated skill-match indicator */}
-      <div className="skill-match-card" aria-label="Official source verified">
+      <div className="skill-match-card" aria-label="Original job source linked">
         <div className="match-ring">
           <svg viewBox="0 0 120 120" aria-hidden="true">
             <circle className="ring-track" cx="60" cy="60" r="49" />
@@ -72,7 +74,7 @@ function OpportunityBoard({ onNavigate, opportunities }) {
 
           <div className="match-ring-label">
             <strong>✓</strong>
-            <span>Verified source</span>
+            <span>Source linked</span>
           </div>
         </div>
       </div>
@@ -95,7 +97,7 @@ function OpportunityBoard({ onNavigate, opportunities }) {
             key={job.company}
           >
             <div className={`mini-company-avatar ${job.color || ["peach", "lavender", "mint"][index]}`}>
-              {job.companyInitial}
+              {job.companyInitial || job.company?.charAt(0) || "J"}
             </div>
 
             <div className="mini-job-info">

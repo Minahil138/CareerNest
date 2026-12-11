@@ -7,6 +7,8 @@ import {
   getSavedJobsForUser,
   removeSavedJobForUser,
 } from "../../jobs/services/savedJobs";
+import { getStoredFile, putStoredFile, removeStoredFile } from "../../../services/fileStorage";
+import CompanyLogo from "../../jobs/components/CompanyLogo";
 
 const studentTabs = [
   ["overview", "Overview"],
@@ -26,6 +28,9 @@ function StudentDashboard({ onNavigate }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [photoUrl, setPhotoUrl] = useState("");
+  const [resumeFile, setResumeFile] = useState(null);
+  const [saveState, setSaveState] = useState("idle");
 
   const refresh = useCallback(async () => {
     if (!user) return;
@@ -34,7 +39,7 @@ function StudentDashboard({ onNavigate }) {
     try {
       const availableJobs = new Map(jobs.map((job) => [job.id, job]));
       const saved = getSavedJobsForUser(user.uid)
-        .map((record) => availableJobs.get(record.jobId) || null);
+        .map((record) => availableJobs.get(record.jobId) || (record.jobSnapshot ? { ...record.jobSnapshot, isUnavailable: true } : null));
       setSavedJobs(saved.filter(Boolean));
       setApplications(getRecords("applications").filter((item) => item.studentId === user.uid));
     } catch (loadError) {
@@ -54,6 +59,29 @@ function StudentDashboard({ onNavigate }) {
     });
     refresh();
   }, [profile, refresh]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    let photoObjectUrl = "";
+    Promise.all([
+      getStoredFile(`profile-photo:${user.uid}`),
+      getStoredFile(`resume:${user.uid}`),
+    ]).then(([photo, resume]) => {
+      if (photo instanceof Blob) {
+        photoObjectUrl = URL.createObjectURL(photo);
+        setPhotoUrl(photoObjectUrl);
+      } else {
+        setPhotoUrl("");
+      }
+      setResumeFile(resume instanceof Blob ? resume : null);
+    }).catch(() => {
+      setPhotoUrl("");
+      setResumeFile(null);
+    });
+    return () => {
+      if (photoObjectUrl) URL.revokeObjectURL(photoObjectUrl);
+    };
+  }, [user, profile?.photoFileName, profile?.resumeName]);
 
   const recommended = useMemo(() => {
     const interests = [...(profile?.skills || []), ...(profile?.interests || [])].map((item) => item.toLowerCase());
@@ -79,6 +107,8 @@ function StudentDashboard({ onNavigate }) {
         interests: form.interests.split(",").map((item) => item.trim()).filter(Boolean),
       });
       setMessage("Your profile has been updated.");
+      setSaveState("saved");
+      window.setTimeout(() => setSaveState("idle"), 1800);
     } catch (saveError) {
       setError(saveError.message || "Unable to save your profile.");
     } finally {
@@ -102,8 +132,10 @@ function StudentDashboard({ onNavigate }) {
     }
     setBusy(true);
     try {
-      await updateUserProfile({ resumeName: file.name });
-      setMessage("Resume selected for this demo. The file was not uploaded or saved.");
+      await putStoredFile(`resume:${user.uid}`, file);
+      await updateUserProfile({ resumeName: file.name, resumeType: file.type, resumeSize: file.size });
+      setResumeFile(file);
+      setMessage("Resume uploaded and saved locally.");
     } catch (uploadError) {
       setError(uploadError.message || "Unable to upload your resume.");
     } finally {
@@ -124,13 +156,46 @@ function StudentDashboard({ onNavigate }) {
     setError("");
     setMessage("");
     try {
+      await putStoredFile(`profile-photo:${user.uid}`, file);
       await updateUserProfile({ photoFileName: file.name, photoURL: "" });
-      setMessage("Picture selected for this demo. The file was not uploaded or saved.");
+      const objectUrl = URL.createObjectURL(file);
+      setPhotoUrl((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return objectUrl;
+      });
+      setMessage("Profile picture updated successfully.");
     } catch (uploadError) {
       setError(uploadError.message || "Unable to upload your profile picture.");
     } finally {
       setBusy(false);
       event.target.value = "";
+    }
+  }
+
+  async function removeResume() {
+    if (!window.confirm("Remove the uploaded resume from this local account?")) return;
+    try {
+      await removeStoredFile(`resume:${user.uid}`);
+      await updateUserProfile({ resumeName: "", resumeType: "", resumeSize: null });
+      setResumeFile(null);
+      setMessage("Resume removed.");
+    } catch (removeError) {
+      setError(removeError.message || "Unable to remove the resume.");
+    }
+  }
+
+  async function removeProfilePicture() {
+    if (!window.confirm("Remove your profile picture?")) return;
+    try {
+      await removeStoredFile(`profile-photo:${user.uid}`);
+      await updateUserProfile({ photoFileName: "", photoURL: "" });
+      setPhotoUrl((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return "";
+      });
+      setMessage("Profile picture removed.");
+    } catch (removeError) {
+      setError(removeError.message || "Unable to remove the profile picture.");
     }
   }
 
@@ -177,9 +242,13 @@ function StudentDashboard({ onNavigate }) {
               <label className="portal-field">Full name<input required minLength="2" maxLength="100" value={form.displayName || ""} onChange={(event) => setForm({ ...form, displayName: event.target.value })} /></label>
               <label className="portal-field">Email address<input value={user.email || ""} disabled /></label>
               <label className="portal-field">Profile picture
-                {profile?.photoFileName && <small>Selected file: {profile.photoFileName}</small>}
+                {photoUrl
+                  ? <img className="portal-upload-preview" src={photoUrl} alt="Your profile" />
+                  : <span className="portal-upload-placeholder">{(profile?.displayName || "Student").charAt(0).toUpperCase()}</span>}
+                {profile?.photoFileName && <small>Uploaded file: {profile.photoFileName}</small>}
                 <input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadProfilePicture} disabled={busy} />
-                <small>PNG, JPEG, or WebP; less than 2 MB. Selection is local only; the file is not uploaded.</small>
+                <small>PNG, JPEG, or WebP; less than 2 MB. Stored locally in this browser.</small>
+                {profile?.photoFileName && <button className="portal-text-button danger-text" type="button" onClick={removeProfilePicture}>Remove profile picture</button>}
               </label>
               <label className="portal-field">Phone<input type="tel" value={form.phone || ""} onChange={(event) => setForm({ ...form, phone: event.target.value })} /></label>
               <label className="portal-field">Education<input value={form.education || ""} placeholder="Degree, institution, graduation year" onChange={(event) => setForm({ ...form, education: event.target.value })} /></label>
@@ -187,11 +256,12 @@ function StudentDashboard({ onNavigate }) {
               <label className="portal-field">Career interests <small>Separate items with commas.</small><textarea rows="3" value={form.interests || ""} onChange={(event) => setForm({ ...form, interests: event.target.value })} /></label>
               <div className="portal-field">
                 Resume
-                {profile?.resumeName && <p className="portal-success">Selected file: {profile.resumeName}</p>}
+                {profile?.resumeName && <p className="portal-success"><span aria-hidden="true">{profile.resumeName.toLowerCase().endsWith(".pdf") ? "PDF" : "DOC"}</span> {profile.resumeName}</p>}
                 <input type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={uploadResume} disabled={busy} />
-                <small>PDF or DOCX, less than 5 MB. Selection is local only; the file is not uploaded or shared.</small>
+                <small>PDF or DOCX, less than 5 MB. Stored locally in this browser.</small>
+                {resumeFile && <button className="portal-text-button danger-text" type="button" onClick={removeResume}>Remove resume</button>}
               </div>
-              <button className="portal-primary-button" type="submit" disabled={busy}>{busy ? "Saving..." : "Save profile"}</button>
+              <button className={`portal-primary-button save-state-${saveState}`} type="submit" disabled={busy}>{saveState === "saved" ? "✓ Saved!" : busy ? "Saving..." : "Save profile"}</button>
             </form>
           )}
           {tab === "saved" && <section className="portal-section"><div className="portal-section-heading"><div><span className="portal-kicker">YOUR SHORTLIST</span><h2>Saved opportunities</h2></div></div><OpportunityList jobs={savedJobs} onDetails={(job) => onNavigate("job-details", job.id)} onRemove={removeSaved} empty="Saved opportunities will appear here." /></section>}
@@ -208,9 +278,10 @@ function OpportunityList({ jobs, onDetails, onRemove, empty }) {
     <div className="portal-record-list">
       {jobs.map((job) => (
         <article className="portal-record" key={job.id}>
-          <span className="portal-company-mark">{job.companyInitial || job.company?.charAt(0)}</span>
-          <div className="portal-record-copy"><strong>{job.title}</strong><span>{job.company} · {job.location}</span><small>{job.type} · {job.status}</small></div>
+          <CompanyLogo src={job.companyLogoUrl} name={job.company} imageClassName="portal-company-mark external-company-logo" placeholderClassName="portal-company-mark" />
+          <div className="portal-record-copy"><strong>{job.title}</strong><span>{job.company} · {job.location}</span><small>{job.type || "Employment type not specified"} · {job.isUnavailable ? "May no longer be active" : job.source || job.status}</small></div>
           <button className="portal-secondary-button" type="button" onClick={() => onDetails(job)}>Details</button>
+          {job.applicationUrl && <a className="portal-secondary-button" href={job.applicationUrl} target="_blank" rel="noreferrer">Original posting ↗</a>}
           {onRemove && <button className="portal-text-button" type="button" onClick={() => onRemove(job.id)}>Remove</button>}
         </article>
       ))}

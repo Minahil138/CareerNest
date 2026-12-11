@@ -4,6 +4,7 @@ import { useAuth } from "../../auth/hooks/useAuth";
 import { isCurrentJob } from "../../jobs/hooks/useJobs";
 import { DashboardShell, PageMessage } from "../../../components/layout/DashboardShell";
 import { DEFAULT_JOB_CATEGORIES } from "../../../constants/jobCategories";
+import { getStoredFile, putStoredFile, removeStoredFile } from "../../../services/fileStorage";
 
 const employerTabs = [
   ["overview", "Overview"],
@@ -25,6 +26,7 @@ function EmployerDashboard({ onNavigate }) {
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [logoUrl, setLogoUrl] = useState("");
 
   const refresh = useCallback(async () => {
     if (!user) return;
@@ -45,6 +47,20 @@ function EmployerDashboard({ onNavigate }) {
   useEffect(() => {
     refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    if (!user) return undefined;
+    let objectUrl = "";
+    getStoredFile(`company-logo:${user.uid}`).then((file) => {
+      if (file instanceof Blob) {
+        objectUrl = URL.createObjectURL(file);
+        setLogoUrl(objectUrl);
+      }
+    }).catch(() => setLogoUrl(""));
+    return () => {
+      if (objectUrl) URL.revokeObjectURL(objectUrl);
+    };
+  }, [user]);
 
   function setCompanyField(field, value) {
     setCompany((current) => ({ ...current, [field]: value }));
@@ -92,6 +108,7 @@ function EmployerDashboard({ onNavigate }) {
     setBusy(true);
     setError("");
     try {
+      await putStoredFile(`company-logo:${user.uid}`, file);
       const logoFileName = file.name;
       saveRecord("companies", user.uid, {
         ...company,
@@ -102,12 +119,32 @@ function EmployerDashboard({ onNavigate }) {
         updatedAt: new Date().toISOString(),
       }, { merge: true });
       setCompany((current) => ({ ...current, logoFileName, logoUrl: "" }));
-      setMessage("Logo selected for this demo. The file was not uploaded or saved.");
+      setLogoUrl((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return URL.createObjectURL(file);
+      });
+      setMessage("Company logo updated successfully.");
     } catch (uploadError) {
       setError(uploadError.message || "Unable to upload the company logo.");
     } finally {
       setBusy(false);
       event.target.value = "";
+    }
+  }
+
+  async function removeCompanyLogo() {
+    if (!window.confirm("Remove the company logo?")) return;
+    try {
+      await removeStoredFile(`company-logo:${user.uid}`);
+      saveRecord("companies", user.uid, { logoFileName: "", logoUrl: "" }, { merge: true });
+      setCompany((current) => ({ ...current, logoFileName: "", logoUrl: "" }));
+      setLogoUrl((current) => {
+        if (current) URL.revokeObjectURL(current);
+        return "";
+      });
+      setMessage("Company logo removed.");
+    } catch (removeError) {
+      setError(removeError.message || "Unable to remove the company logo.");
     }
   }
 
@@ -117,12 +154,14 @@ function EmployerDashboard({ onNavigate }) {
       title: "", description: "", responsibilities: "", requirements: "",
       qualifications: "", skills: "", type: "Internship", location: "",
       category: "Development", salary: "", deadline: "", applicationUrl: "",
+      salaryType: "Fixed Salary", currency: "PKR", salaryAmount: "", customCategory: "",
     });
     setTab("jobs");
   }
 
   function startEditJob(job) {
     setEditingJob(job.id);
+    const standardCategory = [...DEFAULT_JOB_CATEGORIES, ...categoryOptions].includes(job.category);
     setJobForm({
       ...job,
       responsibilities: (job.responsibilities || []).join("\n"),
@@ -131,6 +170,11 @@ function EmployerDashboard({ onNavigate }) {
       skills: (job.skills || []).join(", "),
       salary: job.salary || "",
       deadline: job.deadline || "",
+      salaryType: job.salaryType || "Fixed Salary",
+      currency: job.currency || "PKR",
+      salaryAmount: job.salaryAmount || "",
+      category: standardCategory ? job.category : "Other",
+      customCategory: standardCategory ? "" : (job.category || ""),
     });
   }
 
@@ -149,6 +193,24 @@ function EmployerDashboard({ onNavigate }) {
     setBusy(true);
     setError("");
     setMessage("");
+    const category = jobForm.category === "Other"
+      ? (jobForm.customCategory || "").trim()
+      : jobForm.category;
+    if (!category) {
+      setError("Enter a custom category.");
+      setBusy(false);
+      return;
+    }
+    const salaryType = jobForm.salaryType || "Fixed Salary";
+    const needsAmount = ["Fixed Salary", "Hourly Rate", "Monthly Salary", "Yearly Salary", "Project-Based Payment"].includes(salaryType);
+    if (needsAmount && !jobForm.salaryAmount?.trim()) {
+      setError("Enter a compensation amount for the selected salary option.");
+      setBusy(false);
+      return;
+    }
+    const salary = needsAmount
+      ? `${jobForm.currency} ${jobForm.salaryAmount.trim()}${salaryType === "Hourly Rate" ? "/hour" : salaryType === "Monthly Salary" ? "/month" : salaryType === "Yearly Salary" ? "/year" : ""} (${salaryType})`
+      : salaryType;
     const payload = {
       title: jobForm.title.trim(),
       company: company.name.trim(),
@@ -163,24 +225,28 @@ function EmployerDashboard({ onNavigate }) {
       skills: jobForm.skills.split(",").map((item) => item.trim()).filter(Boolean),
       location: jobForm.location.trim(),
       type: jobForm.type,
-      category: jobForm.category,
-      salary: jobForm.salary.trim() || null,
+      category,
+      categorySelection: jobForm.category,
+      salaryType,
+      currency: jobForm.currency,
+      salaryAmount: needsAmount ? jobForm.salaryAmount.trim() : "",
+      salary,
       deadline: jobForm.deadline || null,
       applicationUrl: jobForm.applicationUrl.trim(),
       sourceUrl: company.website || jobForm.applicationUrl.trim(),
       kind: "employer",
       employerId: user.uid,
-      status: "approved",
+      status: "pending",
       updatedAt: new Date().toISOString(),
     };
     try {
       if (editingJob) {
         saveRecord("jobs", editingJob, payload, { merge: true });
-        setMessage("Listing updated in this browser demo.");
+        setMessage("Listing updated and sent to the administrator for review.");
       } else {
         const jobId = `job-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
         saveRecord("jobs", jobId, { ...payload, createdAt: new Date().toISOString() });
-        setMessage("Listing published in this browser demo.");
+        setMessage("Listing submitted. It will appear publicly after administrator approval.");
       }
       setEditingJob(null);
       await refresh();
@@ -243,9 +309,13 @@ function EmployerDashboard({ onNavigate }) {
               <span className="portal-kicker">COMPANY PROFILE</span><h2>Tell students about your organization</h2>
               <label className="portal-field">Company name<input required value={company.name || ""} onChange={(event) => setCompanyField("name", event.target.value)} /></label>
               <label className="portal-field">Company logo
+                {logoUrl
+                  ? <img className="portal-upload-preview" src={logoUrl} alt={`${company.name || "Company"} logo`} />
+                  : <span className="portal-upload-placeholder">{(company.name || "C").charAt(0).toUpperCase()}</span>}
                 {company.logoFileName && <small>Selected file: {company.logoFileName}</small>}
                 <input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadCompanyLogo} disabled={busy} />
-                <small>PNG, JPEG, or WebP; less than 2 MB. Selection is local only; the file is not uploaded.</small>
+                <small>PNG, JPEG, or WebP; less than 2 MB. Stored locally in this browser.</small>
+                {company.logoFileName && <button className="portal-text-button danger-text" type="button" onClick={removeCompanyLogo}>Remove company logo</button>}
               </label>
               <label className="portal-field">Industry<input value={company.industry || ""} onChange={(event) => setCompanyField("industry", event.target.value)} /></label>
               <label className="portal-field">Company description<textarea rows="5" maxLength="4000" value={company.description || ""} onChange={(event) => setCompanyField("description", event.target.value)} /></label>
@@ -268,9 +338,16 @@ function EmployerDashboard({ onNavigate }) {
                   <label className="portal-field">Skills <small>Separate with commas.</small><input value={jobForm.skills} onChange={(event) => setJobForm({ ...jobForm, skills: event.target.value })} /></label>
                   <div className="portal-form-grid">
                     <label className="portal-field">Type<select value={jobForm.type} onChange={(event) => setJobForm({ ...jobForm, type: event.target.value })}><option>Internship</option><option>Full-time</option><option>Part-time</option><option>Contract</option></select></label>
-                    <label className="portal-field">Category<select value={jobForm.category} onChange={(event) => setJobForm({ ...jobForm, category: event.target.value })}>{Array.from(new Set([...DEFAULT_JOB_CATEGORIES, ...categoryOptions])).map((category) => <option key={category}>{category}</option>)}</select></label>
+                    <label className="portal-field">Category<select value={jobForm.category} onChange={(event) => setJobForm({ ...jobForm, category: event.target.value, customCategory: event.target.value === "Other" ? jobForm.customCategory || "" : "" })}>{Array.from(new Set([...DEFAULT_JOB_CATEGORIES, ...categoryOptions, "Other"])).map((category) => <option key={category}>{category}</option>)}</select></label>
+                    {jobForm.category === "Other" && <label className="portal-field">Custom category<input required maxLength="80" value={jobForm.customCategory || ""} onChange={(event) => setJobForm({ ...jobForm, customCategory: event.target.value })} placeholder="Enter category" /></label>}
                     <label className="portal-field">Location<input required value={jobForm.location} onChange={(event) => setJobForm({ ...jobForm, location: event.target.value })} /></label>
-                    <label className="portal-field">Salary / stipend<input value={jobForm.salary} onChange={(event) => setJobForm({ ...jobForm, salary: event.target.value })} /></label>
+                    <label className="portal-field">Compensation type<select value={jobForm.salaryType || "Fixed Salary"} onChange={(event) => setJobForm({ ...jobForm, salaryType: event.target.value })}><option>Fixed Salary</option><option>Hourly Rate</option><option>Monthly Salary</option><option>Yearly Salary</option><option>Project-Based Payment</option><option>Negotiable</option><option>Unpaid Internship</option></select></label>
+                    {["Fixed Salary", "Hourly Rate", "Monthly Salary", "Yearly Salary", "Project-Based Payment"].includes(jobForm.salaryType || "Fixed Salary") && (
+                      <>
+                        <label className="portal-field">Currency<select value={jobForm.currency || "PKR"} onChange={(event) => setJobForm({ ...jobForm, currency: event.target.value })}><option>PKR</option><option>USD</option><option>GBP</option><option>EUR</option></select></label>
+                        <label className="portal-field">{jobForm.salaryType === "Project-Based Payment" ? "Project budget / payment" : "Amount"}<input required type="number" min="0" step="0.01" value={jobForm.salaryAmount || ""} onChange={(event) => setJobForm({ ...jobForm, salaryAmount: event.target.value })} /></label>
+                      </>
+                    )}
                     <label className="portal-field">Application deadline<input type="date" value={jobForm.deadline} onChange={(event) => setJobForm({ ...jobForm, deadline: event.target.value })} /></label>
                     <label className="portal-field">Application URL<input type="url" required pattern="https://.*" title="Enter an HTTPS application URL." placeholder="https://" value={jobForm.applicationUrl} onChange={(event) => setJobForm({ ...jobForm, applicationUrl: event.target.value })} /></label>
                   </div>

@@ -1,27 +1,71 @@
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../auth/hooks/useAuth";
 import { USER_ROLES } from "../../../constants/roles";
 import { getSavedJobsForUser, removeSavedJobForUser, saveJobForUser } from "../services/savedJobs";
-import { getVerifiedAtDate, useJobs } from "../hooks/useJobs";
+import { useJobs } from "../hooks/useJobs";
+import CompanyLogo from "../components/CompanyLogo";
 import "../styles/Jobs.css";
 
-function Jobs({ onNavigate }) {
+function matchesJob(job, filters) {
+  const query = filters.search.trim().toLowerCase();
+  const searchable = `${job.title} ${job.company} ${job.descriptionText || job.description || ""} ${(job.skills || []).join(" ")} ${(job.tags || []).join(" ")} ${job.category}`.toLowerCase();
+  const types = job.employmentTypes?.length ? job.employmentTypes : (job.type || "").split(" · ");
+  const postedAt = job.publishedAt ? new Date(job.publishedAt).getTime() : NaN;
+  const age = Date.now() - postedAt;
+  const postedLimit = filters.postedWithin === "Past 24 hours"
+    ? 24 * 60 * 60 * 1000
+    : filters.postedWithin === "Past 7 days"
+      ? 7 * 24 * 60 * 60 * 1000
+      : filters.postedWithin === "Past 30 days"
+        ? 30 * 24 * 60 * 60 * 1000
+        : Infinity;
+
+  return (
+    (!query || searchable.includes(query)) &&
+    (filters.jobType === "All" || types.includes(filters.jobType)) &&
+    (!filters.country.trim() || `${job.countryText || ""} ${job.location || ""}`.toLowerCase().includes(filters.country.trim().toLowerCase())) &&
+    (!filters.locationQuery.trim() || (job.location || "").toLowerCase().includes(filters.locationQuery.trim().toLowerCase())) &&
+    (filters.category === "All" || job.category === filters.category) &&
+    (filters.skill === "All" || [...(job.skills || []), ...(job.tags || [])].some((item) => item.toLowerCase() === filters.skill.toLowerCase())) &&
+    (!filters.showSavedOnly || filters.savedJobs.includes(job.id)) &&
+    (filters.workMode === "All" || job.workMode === filters.workMode) &&
+    (filters.postedWithin === "Any time" || (Number.isFinite(postedAt) && age >= 0 && age <= postedLimit)) &&
+    (!filters.salaryOnly || Boolean(job.salary))
+  );
+}
+
+function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
   const { user, role } = useAuth();
-  const { jobs, loading, error: loadError } = useJobs();
-  const [search, setSearch] = useState("");
+  const { jobs, loading, loadingMore, error: loadError, hasMore, loadMore } = useJobs();
+  const [search, setSearch] = useState(initialSearch);
+  const [searchDraft, setSearchDraft] = useState(initialSearch);
   const [jobType, setJobType] = useState("All");
-  const [location, setLocation] = useState("All");
+  const [country, setCountry] = useState("");
+  const [locationQuery, setLocationQuery] = useState(initialLocation);
   const [category, setCategory] = useState("All");
   const [skill, setSkill] = useState("All");
+  const [workMode, setWorkMode] = useState("All");
+  const [postedWithin, setPostedWithin] = useState("Any time");
+  const [salaryOnly, setSalaryOnly] = useState(false);
+  const [sortBy, setSortBy] = useState("newest");
+  const [currentPage, setCurrentPage] = useState(1);
+  const [pageSize, setPageSize] = useState(10);
   const [savedJobs, setSavedJobs] = useState([]);
   const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [saveError, setSaveError] = useState("");
+  const currentPageRef = useRef(currentPage);
+  currentPageRef.current = currentPage;
 
-  const jobTypes = useMemo(() => Array.from(new Set(jobs.map((job) => job.type).filter(Boolean))), [jobs]);
-  const locations = useMemo(() => Array.from(new Set(jobs.map((job) => job.location).filter(Boolean))), [jobs]);
+  useEffect(() => {
+    setSearch(initialSearch);
+    setSearchDraft(initialSearch);
+    setLocationQuery(initialLocation);
+  }, [initialSearch, initialLocation]);
+
+  const jobTypes = useMemo(() => Array.from(new Set(jobs.flatMap((job) => job.employmentTypes?.length ? job.employmentTypes : job.type ? job.type.split(" · ") : []).filter(Boolean))), [jobs]);
   const categories = useMemo(() => Array.from(new Set(jobs.map((job) => job.category).filter(Boolean))), [jobs]);
-  const skills = useMemo(() => Array.from(new Set(jobs.flatMap((job) => job.skills || []).filter(Boolean))).sort(), [jobs]);
+  const skills = useMemo(() => Array.from(new Set(jobs.flatMap((job) => [...(job.skills || []), ...(job.tags || [])]).filter(Boolean))).sort(), [jobs]);
 
   useEffect(() => {
     if (!user || role !== USER_ROLES.STUDENT) {
@@ -37,38 +81,77 @@ function Jobs({ onNavigate }) {
     return undefined;
   }, [user, role]);
 
+  const filters = useMemo(() => ({
+    search,
+    jobType,
+    country,
+    locationQuery,
+    category,
+    skill,
+    workMode,
+    postedWithin,
+    salaryOnly,
+    showSavedOnly,
+    savedJobs,
+  }), [search, jobType, country, locationQuery, category, skill, workMode, postedWithin, salaryOnly, showSavedOnly, savedJobs]);
+  const filterSignature = JSON.stringify([
+    search, jobType, country, locationQuery, category, skill,
+    workMode, postedWithin, salaryOnly, showSavedOnly, savedJobs, sortBy, pageSize,
+  ]);
+  const filterSignatureRef = useRef(filterSignature);
+  filterSignatureRef.current = filterSignature;
+
+  useEffect(() => {
+    setCurrentPage(1);
+  }, [filterSignature]);
+
   const filteredJobs = useMemo(() => {
     const query = search.trim().toLowerCase();
-
-    return jobs.filter((job) => {
-      const matchesSearch =
-        !query ||
-        (job.title || "").toLowerCase().includes(query) ||
-        (job.company || "").toLowerCase().includes(query) ||
-        (job.skills || []).some((skill) =>
-          skill.toLowerCase().includes(query)
-        );
-
-      const matchesType = jobType === "All" || job.type === jobType;
-      const matchesLocation =
-        location === "All" || job.location === location;
-      const matchesCategory =
-        category === "All" || job.category === category;
-      const matchesSkill =
-        skill === "All" || (job.skills || []).includes(skill);
-      const matchesSaved =
-        !showSavedOnly || savedJobs.includes(job.id);
-
-      return (
-        matchesSearch &&
-        matchesType &&
-        matchesLocation &&
-        matchesCategory &&
-        matchesSkill &&
-        matchesSaved
-      );
+    const filtered = jobs.filter((job) => matchesJob(job, filters));
+    filtered.sort((left, right) => {
+      if (sortBy === "relevance" && query) {
+        const score = (job) => {
+          const title = job.title.toLowerCase();
+          const company = job.company.toLowerCase();
+          return (title.includes(query) ? 4 : 0) + (company.includes(query) ? 2 : 0) + ((job.skills || []).some((item) => item.toLowerCase().includes(query)) ? 1 : 0);
+        };
+        const difference = score(right) - score(left);
+        if (difference) return difference;
+      }
+      return new Date(right.publishedAt || 0).getTime() - new Date(left.publishedAt || 0).getTime();
     });
-  }, [jobs, search, jobType, location, category, skill, savedJobs, showSavedOnly]);
+    return filtered;
+  }, [jobs, filters, search, sortBy]);
+
+  const loadedPageCount = Math.max(1, Math.ceil(filteredJobs.length / pageSize));
+  const totalPages = hasMore ? null : loadedPageCount;
+  const firstResult = filteredJobs.length ? (currentPage - 1) * pageSize + 1 : 0;
+  const lastResult = Math.min(currentPage * pageSize, filteredJobs.length);
+  const pageJobs = filteredJobs.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const firstPageNumber = Math.max(1, Math.min(currentPage - 2, loadedPageCount - 4));
+  const pageNumbers = Array.from(
+    { length: Math.min(5, loadedPageCount) },
+    (_, index) => firstPageNumber + index,
+  );
+
+  async function goToNextPage() {
+    if (currentPage < loadedPageCount) {
+      setCurrentPage((page) => page + 1);
+      return;
+    }
+    if (!hasMore || loadingMore) return;
+
+    const requestedPage = currentPage;
+    const requestedFilters = filterSignatureRef.current;
+    const matchingCountBefore = filteredJobs.length;
+    const result = await loadMore();
+    if (filterSignatureRef.current !== requestedFilters || currentPageRef.current !== requestedPage) return;
+
+    const matchingAddedCount = result.jobs.filter((job) => matchesJob(job, filters)).length;
+    if (matchingCountBefore + matchingAddedCount > requestedPage * pageSize) {
+      setCurrentPage(requestedPage + 1);
+    }
+  }
 
   async function toggleSaved(jobId) {
     if (!user || role !== USER_ROLES.STUDENT) {
@@ -81,7 +164,9 @@ function Jobs({ onNavigate }) {
         removeSavedJobForUser(user.uid, jobId);
         setSavedJobs((current) => current.filter((id) => id !== jobId));
       } else {
-        saveJobForUser(user.uid, jobId);
+        const job = jobs.find((item) => item.id === jobId);
+        if (!job) throw new Error("This listing is no longer available.");
+        saveJobForUser(user.uid, job);
         setSavedJobs((current) => [...current, jobId]);
       }
     } catch (saveErrorValue) {
@@ -91,16 +176,29 @@ function Jobs({ onNavigate }) {
 
   function clearFilters() {
     setSearch("");
+    setSearchDraft("");
     setJobType("All");
-    setLocation("All");
+    setCountry("");
+    setLocationQuery("");
     setCategory("All");
     setSkill("All");
+    setWorkMode("All");
+    setPostedWithin("Any time");
+    setSalaryOnly(false);
+    setSortBy("newest");
     setShowSavedOnly(false);
+    setCurrentPage(1);
   }
 
-  function verifiedDate(job) {
-    const date = getVerifiedAtDate(job);
-    return Number.isNaN(date.getTime()) ? "Verification date unavailable" : `Verified ${date.toLocaleDateString()}`;
+  function postedDate(job) {
+    const date = job.publishedAt ? new Date(job.publishedAt) : null;
+    return date && !Number.isNaN(date.getTime()) ? `Posted ${date.toLocaleDateString()}` : "Posting date not provided";
+  }
+
+  function applySearch(event) {
+    event.preventDefault();
+    setSearch(searchDraft);
+    setCurrentPage(1);
   }
 
   function scrollToSection(event, sectionId) {
@@ -171,9 +269,11 @@ function Jobs({ onNavigate }) {
           <button className="jobs-home-button" type="button" onClick={() => onNavigate(user && role ? `${role}-dashboard` : "login")}>
             {user && role ? "My dashboard" : "Log in"}
           </button>
-          <button className="jobs-home-button" type="button" onClick={() => onNavigate(user && role ? `${role}-dashboard` : "register")}>
-            {user ? "Dashboard" : "Sign up"}
-          </button>
+          {!user && (
+            <button className="jobs-home-button" type="button" onClick={() => onNavigate("register")}>
+              Sign up
+            </button>
+          )}
         </div>
       </header>
 
@@ -194,30 +294,23 @@ function Jobs({ onNavigate }) {
             possibilities, and take the next step in your career.
           </p>
 
-          <div className="jobs-search-box">
-            <span className="jobs-search-icon" aria-hidden="true">
-              ⌕
-            </span>
-
+          <form className="jobs-search-box" onSubmit={applySearch}>
+            <span className="jobs-search-icon" aria-hidden="true">⌕</span>
             <input
               type="search"
-              value={search}
-              onChange={(event) => setSearch(event.target.value)}
-              placeholder="Search job title, company, or skill..."
-              aria-label="Search by job title, company, or skill"
+              value={searchDraft}
+              onChange={(event) => setSearchDraft(event.target.value)}
+              placeholder="Search job title, company, skills, or keywords..."
+              aria-label="Search job title, company, skills, or keywords"
             />
+            {searchDraft && <button type="button" className="jobs-clear-search" onClick={() => { setSearchDraft(""); setSearch(""); }} aria-label="Clear search">×</button>}
+            <button type="submit" className="jobs-search-submit">Search</button>
+          </form>
 
-            {search && (
-              <button
-                type="button"
-                className="jobs-clear-search"
-                onClick={() => setSearch("")}
-                aria-label="Clear search"
-              >
-                ×
-              </button>
-            )}
-          </div>
+          <label className="jobs-location-search-label">
+            <span>City or location</span>
+            <input className="jobs-location-search" type="search" value={locationQuery} onChange={(event) => setLocationQuery(event.target.value)} placeholder="City, region, or remote" aria-label="Filter by city or location" />
+          </label>
 
           <div className="jobs-hero-note">
             <span>✓</span> Student-friendly opportunities
@@ -281,18 +374,13 @@ function Jobs({ onNavigate }) {
 
               <div className="filter-group">
                 <label htmlFor="location-filter">Location</label>
-                <select
+                <input
+                  type="search"
                   id="location-filter"
-                  value={location}
-                  onChange={(event) => setLocation(event.target.value)}
-                >
-                  <option value="All">All locations</option>
-                  {locations.map((place) => (
-                    <option key={place} value={place}>
-                      {place}
-                    </option>
-                  ))}
-                </select>
+                  value={country}
+                  onChange={(event) => setCountry(event.target.value)}
+                  placeholder="Country or region"
+                />
               </div>
 
               <div className="filter-group">
@@ -323,6 +411,22 @@ function Jobs({ onNavigate }) {
                 </select>
               </div>
 
+              <div className="filter-group">
+                <label htmlFor="work-mode-filter">Work arrangement</label>
+                <select id="work-mode-filter" value={workMode} onChange={(event) => setWorkMode(event.target.value)}>
+                  <option>All</option><option>Remote</option><option>Hybrid</option><option>On-site</option><option>Not specified</option>
+                </select>
+              </div>
+
+              <div className="filter-group">
+                <label htmlFor="posted-filter">Date posted</label>
+                <select id="posted-filter" value={postedWithin} onChange={(event) => setPostedWithin(event.target.value)}>
+                  <option>Any time</option><option>Past 24 hours</option><option>Past 7 days</option><option>Past 30 days</option>
+                </select>
+              </div>
+
+              <label className="filter-checkbox"><input type="checkbox" checked={salaryOnly} onChange={(event) => setSalaryOnly(event.target.checked)} /> Salary information provided</label>
+
               <div className="filter-tip">
                 <span aria-hidden="true">✦</span>
                 <strong>Career tip</strong>
@@ -337,32 +441,36 @@ function Jobs({ onNavigate }) {
               <div className="jobs-results-top">
                 <p>
                   <strong>{filteredJobs.length}</strong>{" "}
-                  {filteredJobs.length === 1
-                    ? "opportunity"
-                    : "opportunities"}{" "}
-                  found
+                  {hasMore ? "loaded matches" : filteredJobs.length === 1 ? "opportunity found" : "opportunities found"}
                 </p>
-                <span>Curated for early-career explorers</span>
+                <label className="jobs-sort">Sort by
+                  <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="newest">Newest</option><option value="relevance">Relevance</option></select>
+                </label>
               </div>
 
-              {loadError && <p className="portal-error" role="alert">{loadError}</p>}
+              {loadError && (
+                <div className="jobs-load-error" role="alert">
+                  <p>{loadError}</p>
+                  {hasMore && <button type="button" onClick={loadMore} disabled={loadingMore}>{loadingMore ? "Retrying…" : "Retry loading jobs"}</button>}
+                </div>
+              )}
               {saveError && <p className="portal-error" role="alert">{saveError}</p>}
               {loading ? (
                 <div className="jobs-empty-state"><h3>Loading opportunities…</h3></div>
               ) : filteredJobs.length > 0 ? (
-                <div className="jobs-results-grid">
-                  {filteredJobs.map((job) => {
+                <>
+                  <p className="jobs-results-range">
+                    Showing {firstResult}–{lastResult} of {filteredJobs.length} loaded {filteredJobs.length === 1 ? "job" : "jobs"}
+                    {hasMore ? " · more results may be available from the job sources" : ""}
+                  </p>
+                  <div className="jobs-results-grid">
+                  {pageJobs.map((job) => {
                     const isSaved = savedJobs.includes(job.id);
 
                     return (
                       <article className="find-job-card" key={job.id}>
                         <div className="find-job-card-top">
-                          <div
-                            className="find-job-avatar mint"
-                            aria-hidden="true"
-                          >
-                            {job.companyInitial || job.company?.charAt(0)}
-                          </div>
+                          <CompanyLogo src={job.companyLogoUrl} name={job.company} imageClassName="find-job-avatar external-job-logo" placeholderClassName="find-job-avatar mint" />
 
                           <button
                             type="button"
@@ -385,7 +493,7 @@ function Jobs({ onNavigate }) {
                         </div>
 
                         <div className="find-job-tags">
-                          <span className="find-job-type">{job.type}</span>
+                          {job.type && <span className="find-job-type">{job.type}</span>}
                           <span className="find-job-category">
                             {job.category}
                           </span>
@@ -395,24 +503,23 @@ function Jobs({ onNavigate }) {
                         <p className="find-job-company">{job.company}</p>
 
                         <p className="find-job-description">
-                          {job.description}
+                          {job.descriptionText || job.description || "No description was provided by the source."}
                         </p>
 
                         <div className="find-job-meta">
-                          <span>
-                            <span aria-hidden="true">⌖</span> {job.location}
-                          </span>
+                          {job.location && <span><span aria-hidden="true">⌖</span> {job.location}</span>}
+                          {job.workMode && <span>{job.workMode}</span>}
                           {job.salary && <span><span aria-hidden="true">◷</span> {job.salary}</span>}
                         </div>
 
                         <div className="find-job-skills">
-                          {(job.skills || []).map((skill) => (
+                          {[...(job.skills || []), ...(job.tags || [])].slice(0, 5).map((skill) => (
                             <span key={skill}>{skill}</span>
                           ))}
                         </div>
 
                         <div className="find-job-card-footer">
-                          <span>{verifiedDate(job)}</span>
+                          <span>{job.isStale ? "Cached listing — may be inactive" : `${job.source || "CareerNest"} · ${postedDate(job)}`}</span>
                           <button
                             type="button"
                             className="find-job-details"
@@ -421,20 +528,49 @@ function Jobs({ onNavigate }) {
                             View details <span aria-hidden="true">→</span>
                           </button>
                         </div>
+                        <div className="find-job-actions">
+                          {job.applicationUrl && <a className="find-job-details" href={job.applicationUrl} target="_blank" rel="noreferrer">Apply / original posting ↗</a>}
+                          {job.sourceUrl && <a className="find-job-source" href={job.sourceUrl} target="_blank" rel="noreferrer">Source: {job.source} ↗</a>}
+                        </div>
                       </article>
                     );
                   })}
-                </div>
+                  </div>
+                  <nav className="jobs-pagination" aria-label="Job listing pages">
+                    <label className="jobs-page-size">Rows per page
+                      <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
+                        <option value={10}>10</option>
+                        <option value={20}>20</option>
+                        <option value={50}>50</option>
+                      </select>
+                    </label>
+                    <div className="jobs-page-controls">
+                      <button type="button" onClick={() => setCurrentPage((page) => Math.max(1, page - 1))} disabled={currentPage === 1} aria-label="Previous page">Previous</button>
+                      {pageNumbers.map((page) => (
+                        <button key={page} type="button" className={page === currentPage ? "is-current" : ""} onClick={() => setCurrentPage(page)} aria-current={page === currentPage ? "page" : undefined}>
+                          {page}
+                        </button>
+                      ))}
+                      <button type="button" onClick={goToNextPage} disabled={loadingMore || (!hasMore && currentPage >= loadedPageCount)} aria-label="Next page">
+                        {loadingMore ? "Loading…" : "Next"}
+                      </button>
+                    </div>
+                    <span className="jobs-page-indicator">
+                      Page {currentPage}{totalPages ? ` of ${totalPages}` : " · more pages may be available"}
+                    </span>
+                  </nav>
+                </>
               ) : (
                 <div className="jobs-empty-state">
                   <span aria-hidden="true">⌕</span>
-                  <h3>No opportunities found</h3>
+                  <h3>{hasMore ? "No loaded opportunities match yet" : "No opportunities found"}</h3>
                   <p>
-                    Try another keyword or clear your filters to see all
-                    currently verified listings.
+                    {hasMore
+                      ? "More provider pages may contain matching listings. Load another page or adjust your filters."
+                      : "Try another keyword or clear your filters to see all currently available live listings."}
                   </p>
-                  <button type="button" onClick={clearFilters}>
-                    Clear filters
+                  <button type="button" onClick={hasMore ? loadMore : clearFilters} disabled={loadingMore}>
+                    {loadingMore ? "Loading…" : hasMore ? "Load more live listings" : "Clear filters"}
                   </button>
                 </div>
               )}

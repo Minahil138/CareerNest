@@ -3,11 +3,13 @@ import {
   getCurrentDemoUserId,
   getRecord,
   getRecords,
+  removeRecord,
   saveRecord,
   setCurrentDemoUserId,
 } from "../../services/localData";
 import { REGISTRABLE_ROLES, USER_ROLES } from "../../constants/roles";
 import { AuthContext } from "./auth-context-value";
+import { removeStoredFile } from "../../services/fileStorage";
 
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
@@ -136,6 +138,37 @@ export function AuthProvider({ children }) {
     throw new Error("Password reset is unavailable without a backend. Demo passwords are not stored.");
   }, []);
 
+  const deleteDemoAccount = useCallback(async () => {
+    if (!user) throw new Error("Sign in to delete this local demo account.");
+    const accountId = user.uid;
+    const roleToDelete = profile?.role;
+    removeRecord("users", accountId);
+    if (roleToDelete === USER_ROLES.EMPLOYER) {
+      removeRecord("companies", accountId);
+      getRecords("jobs")
+        .filter((job) => job.employerId === accountId)
+        .forEach((job) => removeRecord("jobs", job.id));
+    }
+    getRecords("applications")
+      .filter((application) => application.studentId === accountId || application.employerId === accountId)
+      .forEach((application) => removeRecord("applications", application.id));
+    getRecords("savedJobs")
+      .filter((savedJob) => savedJob.userId === accountId)
+      .forEach((savedJob) => removeRecord("savedJobs", savedJob.id));
+    getRecords("reports")
+      .filter((report) => report.reporterId === accountId)
+      .forEach((report) => removeRecord("reports", report.id));
+    await Promise.all([
+      removeStoredFile(`profile-photo:${accountId}`),
+      removeStoredFile(`resume:${accountId}`),
+      removeStoredFile(`company-logo:${accountId}`),
+    ]);
+    setCurrentDemoUserId(null);
+    setUser(null);
+    setProfile(null);
+    setRole(null);
+  }, [user, profile]);
+
   const value = useMemo(() => ({
     user,
     profile,
@@ -148,7 +181,8 @@ export function AuthProvider({ children }) {
     logout,
     updateUserProfile,
     resetPassword,
-  }), [user, profile, role, loading, authError, register, login, previewAdmin, logout, updateUserProfile, resetPassword]);
+    deleteDemoAccount,
+  }), [user, profile, role, loading, authError, register, login, previewAdmin, logout, updateUserProfile, resetPassword, deleteDemoAccount]);
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
