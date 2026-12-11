@@ -5,7 +5,8 @@ import {
   getRecords,
   saveRecord,
   setCurrentDemoUserId,
-} from "./localData";
+} from "../../services/localData";
+import { REGISTRABLE_ROLES, USER_ROLES } from "../../constants/roles";
 import { AuthContext } from "./auth-context-value";
 
 export function AuthProvider({ children }) {
@@ -37,7 +38,7 @@ export function AuthProvider({ children }) {
 
   const register = useCallback(async ({ email, displayName, role: requestedRole }) => {
     const normalizedEmail = email.trim().toLowerCase();
-    if (!["student", "employer"].includes(requestedRole)) {
+    if (!REGISTRABLE_ROLES.includes(requestedRole)) {
       throw new Error("Choose Student or Employer to create a demo account.");
     }
     if (getRecords("users").some((item) => item.email.toLowerCase() === normalizedEmail)) {
@@ -59,7 +60,7 @@ export function AuthProvider({ children }) {
       createdAt: new Date().toISOString(),
     };
     saveRecord("users", id, newProfile);
-    if (requestedRole === "employer") {
+    if (requestedRole === USER_ROLES.EMPLOYER) {
       saveRecord("companies", id, {
         ownerId: id,
         name: "",
@@ -101,14 +102,14 @@ export function AuthProvider({ children }) {
       uid: id,
       email: "admin@careernest.demo",
       displayName: "Demo Administrator",
-      role: "admin",
+      role: USER_ROLES.ADMIN,
       status: "active",
     };
     saveRecord("users", id, adminProfile);
     setCurrentDemoUserId(id);
     setUser({ uid: id, email: adminProfile.email, displayName: adminProfile.displayName });
     setProfile(adminProfile);
-    setRole("admin");
+    setRole(USER_ROLES.ADMIN);
   }, []);
 
   const logout = useCallback(async () => {

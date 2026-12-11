@@ -1,4 +1,5 @@
-import { curatedJobs } from "./data/curatedJobs";
+import { curatedJobs } from "../data/curatedJobs";
+import { DEFAULT_JOB_CATEGORIES } from "../constants/jobCategories";
 
 const dataKey = "careernest-demo-data-v1";
 const sessionKey = "careernest-demo-user-v1";
@@ -9,7 +10,7 @@ const initialData = () => ({
   jobs: curatedJobs,
   applications: [],
   savedJobs: [],
-  categories: ["Development", "Design", "Data & AI", "Marketing", "Business", "Other"]
+  categories: DEFAULT_JOB_CATEGORIES
     .map((name) => ({ id: name.toLowerCase().replace(/[^a-z0-9]+/g, "-"), name })),
   reports: [],
   settings: [],

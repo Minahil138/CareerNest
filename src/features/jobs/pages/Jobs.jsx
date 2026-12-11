@@ -1,9 +1,10 @@
 
 import { useEffect, useMemo, useState } from "react";
-import { useAuth } from "./useAuth";
-import { getRecords, removeRecord, saveRecord } from "./localData";
-import { useJobs } from "./useJobs";
-import "./Jobs.css";
+import { useAuth } from "../../auth/hooks/useAuth";
+import { USER_ROLES } from "../../../constants/roles";
+import { getSavedJobsForUser, removeSavedJobForUser, saveJobForUser } from "../services/savedJobs";
+import { getVerifiedAtDate, useJobs } from "../hooks/useJobs";
+import "../styles/Jobs.css";
 
 function Jobs({ onNavigate }) {
   const { user, role } = useAuth();
@@ -23,14 +24,12 @@ function Jobs({ onNavigate }) {
   const skills = useMemo(() => Array.from(new Set(jobs.flatMap((job) => job.skills || []).filter(Boolean))).sort(), [jobs]);
 
   useEffect(() => {
-    if (!user || role !== "student") {
+    if (!user || role !== USER_ROLES.STUDENT) {
       setSavedJobs([]);
       return undefined;
     }
     try {
-      setSavedJobs(getRecords("savedJobs")
-        .filter((savedJob) => savedJob.userId === user.uid)
-        .map((savedJob) => savedJob.jobId));
+      setSavedJobs(getSavedJobsForUser(user.uid).map((savedJob) => savedJob.jobId));
       setSaveError("");
     } catch (error) {
       setSaveError(error.message || "Unable to load saved opportunities.");
@@ -72,18 +71,17 @@ function Jobs({ onNavigate }) {
   }, [jobs, search, jobType, location, category, skill, savedJobs, showSavedOnly]);
 
   async function toggleSaved(jobId) {
-    if (!user || role !== "student") {
+    if (!user || role !== USER_ROLES.STUDENT) {
       onNavigate("login");
       return;
     }
     setSaveError("");
     try {
-      const savedId = `${user.uid}_${jobId}`;
       if (savedJobs.includes(jobId)) {
-        removeRecord("savedJobs", savedId);
+        removeSavedJobForUser(user.uid, jobId);
         setSavedJobs((current) => current.filter((id) => id !== jobId));
       } else {
-        saveRecord("savedJobs", savedId, { userId: user.uid, jobId, savedAt: new Date().toISOString() });
+        saveJobForUser(user.uid, jobId);
         setSavedJobs((current) => [...current, jobId]);
       }
     } catch (saveErrorValue) {
@@ -101,7 +99,7 @@ function Jobs({ onNavigate }) {
   }
 
   function verifiedDate(job) {
-    const date = job.verifiedAt?.toDate ? job.verifiedAt.toDate() : new Date(job.verifiedAt);
+    const date = getVerifiedAtDate(job);
     return Number.isNaN(date.getTime()) ? "Verification date unavailable" : `Verified ${date.toLocaleDateString()}`;
   }
 
@@ -243,7 +241,7 @@ function Jobs({ onNavigate }) {
                 showSavedOnly ? "saved-filter-active" : ""
               }`}
               onClick={() => {
-                if (!user || role !== "student") {
+                if (!user || role !== USER_ROLES.STUDENT) {
                   onNavigate("login");
                   return;
                 }

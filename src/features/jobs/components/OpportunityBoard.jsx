@@ -1,6 +1,6 @@
 
-import "./OpportunityBoard.css";
-import { curatedJobs } from "./data/curatedJobs";
+import "../styles/OpportunityBoard.css";
+import { curatedJobs } from "../../../data/curatedJobs";
 
 function OpportunityBoard({ onNavigate, opportunities }) {
   const featured = opportunities[0] || curatedJobs[0];

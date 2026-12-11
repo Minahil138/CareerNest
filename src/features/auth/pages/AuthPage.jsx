@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useAuth } from "./useAuth";
-import "./Portal.css";
+import { useAuth } from "../hooks/useAuth";
+import { REGISTRABLE_ROLES, USER_ROLES } from "../../../constants/roles";
+import "../../../styles/portal.css";
 
 function AuthPage({ page, onNavigate }) {
   const adminOnly = page === "admin-login";
@@ -10,7 +11,7 @@ function AuthPage({ page, onNavigate }) {
     email: "",
     password: "",
     displayName: "",
-    role: "student",
+    role: USER_ROLES.STUDENT,
   });
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -31,11 +32,11 @@ function AuthPage({ page, onNavigate }) {
     try {
       if (registering) {
         await register(form);
-        onNavigate(form.role === "employer" ? "employer-dashboard" : "student-dashboard");
+        onNavigate(form.role === USER_ROLES.EMPLOYER ? "employer-dashboard" : "student-dashboard");
       } else {
         const account = await login({ email: form.email, adminOnly });
-        if (account.role === "student" || account.role === "employer") {
-          onNavigate(account.role === "student" ? "student-dashboard" : "employer-dashboard");
+        if (REGISTRABLE_ROLES.includes(account.role)) {
+          onNavigate(account.role === USER_ROLES.STUDENT ? "student-dashboard" : "employer-dashboard");
         }
       }
     } catch (submitError) {
@@ -117,8 +118,8 @@ function AuthPage({ page, onNavigate }) {
               <label className="portal-field">
                 I am a
                 <select name="role" value={form.role} onChange={updateField}>
-                  <option value="student">Student</option>
-                  <option value="employer">Employer</option>
+                  <option value={USER_ROLES.STUDENT}>Student</option>
+                  <option value={USER_ROLES.EMPLOYER}>Employer</option>
                 </select>
               </label>
             </>

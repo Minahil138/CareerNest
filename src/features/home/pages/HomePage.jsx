@@ -1,16 +1,7 @@
-
-import { useCallback, useEffect, useState } from "react";
-import OpportunityBoard from "./OpportunityBoard";
-import Jobs from "./Jobs";
-import Careers from "./Careers";
-import About from "./About";
-import AuthPage from "./AuthPage";
-import Dashboard from "./Dashboard";
-import JobDetails from "./JobDetails";
-import { AuthProvider } from "./AuthContext";
-import { useAuth } from "./useAuth";
-import { useJobs } from "./useJobs";
-import "./App.css";
+import OpportunityBoard from "../../jobs/components/OpportunityBoard";
+import { useAuth } from "../../auth/hooks/useAuth";
+import { useJobs } from "../../jobs/hooks/useJobs";
+import "../styles/HomePage.css";
 
 const categories = [
   { icon: "⌘", name: "Software Development", count: "Explore current roles" },
@@ -19,24 +10,8 @@ const categories = [
   { icon: "↗", name: "Marketing", count: "Explore current roles" },
 ];
 
-function readRoute() {
-  const segments = window.location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
-  if (!segments.length) return { page: "home", jobId: null };
-  if (segments[0] === "jobs" && segments[1]) {
-    return { page: "job-details", jobId: decodeURIComponent(segments[1]) };
-  }
-  if (segments[0] === "admin" && segments[1] === "login") return { page: "admin-login", jobId: null };
-  if (segments[0] === "admin" && segments[1] === "dashboard") return { page: "admin-dashboard", jobId: null };
-  if (segments[0] === "student" && segments[1] === "dashboard") return { page: "student-dashboard", jobId: null };
-  if (segments[0] === "employer" && segments[1] === "dashboard") return { page: "employer-dashboard", jobId: null };
-  return { page: segments[0], jobId: null };
-}
-
-function CareerNestApp() {
-  const initialRoute = readRoute();
-  const [currentPage, setCurrentPage] = useState(initialRoute.page);
-  const [selectedJobId, setSelectedJobId] = useState(initialRoute.jobId);
-  const { user, role, loading: authLoading, logout } = useAuth();
+function HomePage({ onNavigate }) {
+  const { user, role, logout } = useAuth();
   const { jobs: opportunities } = useJobs();
   const featuredJobs = opportunities.slice(0, 3).map((job, index) => ({
     id: job.id,
@@ -49,86 +24,6 @@ function CareerNestApp() {
     color: ["mint", "peach", "lavender"][index],
   }));
 
-  const navigateTo = useCallback((page, value = null) => {
-    const paths = {
-      home: "",
-      jobs: "jobs",
-      careers: "careers",
-      about: "about",
-      login: "login",
-      register: "register",
-      "admin-login": "admin/login",
-      "admin-dashboard": "admin/dashboard",
-      "student-dashboard": "student/dashboard",
-      "employer-dashboard": "employer/dashboard",
-    };
-    const path = page === "job-details" ? `jobs/${encodeURIComponent(value || "")}` : paths[page];
-    if (path === undefined) return;
-    window.history.pushState({}, "", `#/${path}`);
-    setCurrentPage(page);
-    if (page === "job-details") setSelectedJobId(value);
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }, []);
-
-  useEffect(() => {
-    const handleLocationChange = () => {
-      const route = readRoute();
-      setCurrentPage(route.page);
-      setSelectedJobId(route.jobId);
-    };
-    window.addEventListener("popstate", handleLocationChange);
-    window.addEventListener("hashchange", handleLocationChange);
-    return () => {
-      window.removeEventListener("popstate", handleLocationChange);
-      window.removeEventListener("hashchange", handleLocationChange);
-    };
-  }, []);
-
-  useEffect(() => {
-    if (authLoading) return;
-    const dashboardRole = {
-      "student-dashboard": "student",
-      "employer-dashboard": "employer",
-      "admin-dashboard": "admin",
-    }[currentPage];
-    if (!dashboardRole) return;
-    if (!user) {
-      navigateTo(dashboardRole === "admin" ? "admin-login" : "login");
-    } else if (role && role !== dashboardRole) {
-      const correctPage = {
-        student: "student-dashboard",
-        employer: "employer-dashboard",
-        admin: "admin-dashboard",
-      }[role];
-      if (correctPage) navigateTo(correctPage);
-    }
-  }, [currentPage, user, role, authLoading, navigateTo]);
-
-  if (currentPage === "login" || currentPage === "register" || currentPage === "admin-login") {
-    return <AuthPage page={currentPage} onNavigate={navigateTo} />;
-  }
-
-  if (["student-dashboard", "employer-dashboard", "admin-dashboard"].includes(currentPage)) {
-    return <Dashboard page={currentPage} onNavigate={navigateTo} />;
-  }
-
-  if (currentPage === "job-details") {
-    return <JobDetails jobId={selectedJobId} onNavigate={navigateTo} />;
-  }
-
-  // Render the selected page without changing the existing homepage.
-  if (currentPage === "jobs") {
-    return <Jobs onNavigate={navigateTo} />;
-  }
-
-  if (currentPage === "careers") {
-    return <Careers onNavigate={navigateTo} />;
-  }
-
-  if (currentPage === "about") {
-    return <About onNavigate={navigateTo} />;
-  }
-
   return (
     <div className="app">
       <header className="navbar">
@@ -137,7 +32,7 @@ function CareerNestApp() {
           href="#home"
           onClick={(event) => {
             event.preventDefault();
-            navigateTo("home");
+            onNavigate("home");
           }}
         >
           <span className="brand-icon">C</span>
@@ -152,7 +47,7 @@ function CareerNestApp() {
             href="#home"
             onClick={(event) => {
               event.preventDefault();
-              navigateTo("home");
+              onNavigate("home");
             }}
           >
             Home
@@ -162,7 +57,7 @@ function CareerNestApp() {
             href="#jobs"
             onClick={(event) => {
               event.preventDefault();
-              navigateTo("jobs");
+              onNavigate("jobs");
             }}
           >
             Find Jobs
@@ -172,7 +67,7 @@ function CareerNestApp() {
             href="#categories"
             onClick={(event) => {
               event.preventDefault();
-              navigateTo("careers");
+              onNavigate("careers");
             }}
           >
             Explore Careers
@@ -182,7 +77,7 @@ function CareerNestApp() {
             href="#about"
             onClick={(event) => {
               event.preventDefault();
-              navigateTo("about");
+              onNavigate("about");
             }}
           >
             About Us
@@ -190,14 +85,18 @@ function CareerNestApp() {
         </nav>
 
         <div className="nav-actions">
-          <button className="login-button" type="button" onClick={() => navigateTo(user && role ? `${role}-dashboard` : "login")}>
+          <button
+            className="login-button"
+            type="button"
+            onClick={() => onNavigate(user && role ? `${role}-dashboard` : "login")}
+          >
             {user ? "My dashboard" : "Log in"}
           </button>
 
           <button
             className="primary-button nav-cta"
             type="button"
-            onClick={() => navigateTo(user && role ? `${role}-dashboard` : "register")}
+            onClick={() => onNavigate(user && role ? `${role}-dashboard` : "register")}
           >
             Get Started <span>↗</span>
           </button>
@@ -227,7 +126,7 @@ function CareerNestApp() {
               className="search-bar"
               onSubmit={(event) => {
                 event.preventDefault();
-                navigateTo("jobs");
+                onNavigate("jobs");
               }}
             >
               <label className="search-field">
@@ -264,7 +163,7 @@ function CareerNestApp() {
                 href="#jobs"
                 onClick={(event) => {
                   event.preventDefault();
-                  navigateTo("jobs");
+                  onNavigate("jobs");
                 }}
               >
                 Software Intern
@@ -273,7 +172,7 @@ function CareerNestApp() {
                 href="#jobs"
                 onClick={(event) => {
                   event.preventDefault();
-                  navigateTo("jobs");
+                  onNavigate("jobs");
                 }}
               >
                 UI/UX Design
@@ -282,7 +181,7 @@ function CareerNestApp() {
                 href="#jobs"
                 onClick={(event) => {
                   event.preventDefault();
-                  navigateTo("jobs");
+                  onNavigate("jobs");
                 }}
               >
                 Data Analyst
@@ -291,14 +190,11 @@ function CareerNestApp() {
           </div>
 
           <div className="hero-visual">
-            <OpportunityBoard onNavigate={navigateTo} opportunities={opportunities} />
+            <OpportunityBoard onNavigate={onNavigate} opportunities={opportunities} />
           </div>
         </section>
 
-        <section
-          className="trust-strip"
-          aria-label="CareerNest benefits"
-        >
+        <section className="trust-strip" aria-label="CareerNest benefits">
           <div>
             <span className="trust-check">✓</span>
             Student-friendly opportunities
@@ -316,9 +212,7 @@ function CareerNestApp() {
         <section className="featured-section" id="featured-jobs">
           <div className="section-heading">
             <div>
-              <span className="section-kicker">
-                HANDPICKED FOR YOU
-              </span>
+              <span className="section-kicker">HANDPICKED FOR YOU</span>
               <h2>
                 Opportunities worth <span>exploring.</span>
               </h2>
@@ -333,7 +227,7 @@ function CareerNestApp() {
               href="#jobs"
               onClick={(event) => {
                 event.preventDefault();
-                navigateTo("jobs");
+                onNavigate("jobs");
               }}
             >
               View all jobs <span>→</span>
@@ -353,7 +247,7 @@ function CareerNestApp() {
                     type="button"
                     aria-label={`View ${job.role} details`}
                     title="View opportunity details"
-                    onClick={() => navigateTo("job-details", job.id)}
+                    onClick={() => onNavigate("job-details", job.id)}
                   >
                     ↗
                   </button>
@@ -373,7 +267,7 @@ function CareerNestApp() {
                   href="#jobs"
                   onClick={(event) => {
                     event.preventDefault();
-                    navigateTo("job-details", job.id);
+                    onNavigate("job-details", job.id);
                   }}
                 >
                   View opportunity <span>↗</span>
@@ -383,15 +277,10 @@ function CareerNestApp() {
           </div>
         </section>
 
-        <section
-          className="section categories-section"
-          id="categories"
-        >
+        <section className="section categories-section" id="categories">
           <div className="section-heading">
             <div>
-              <span className="section-kicker">
-                FIND YOUR DIRECTION
-              </span>
+              <span className="section-kicker">FIND YOUR DIRECTION</span>
               <h2>
                 Explore by <span>career path.</span>
               </h2>
@@ -409,7 +298,7 @@ function CareerNestApp() {
                 key={category.name}
                 onClick={(event) => {
                   event.preventDefault();
-                  navigateTo("careers");
+                  onNavigate("careers");
                 }}
               >
                 <span className="category-icon">{category.icon}</span>
@@ -428,7 +317,7 @@ function CareerNestApp() {
               href="#career-explore"
               onClick={(event) => {
                 event.preventDefault();
-                navigateTo("careers");
+                onNavigate("careers");
               }}
             >
               Explore all career paths <span>→</span>
@@ -450,7 +339,7 @@ function CareerNestApp() {
           <button
             className="light-button"
             type="button"
-            onClick={() => navigateTo("careers")}
+            onClick={() => onNavigate("careers")}
           >
             Start exploring <span>→</span>
           </button>
@@ -465,7 +354,7 @@ function CareerNestApp() {
           href="#home"
           onClick={(event) => {
             event.preventDefault();
-            navigateTo("home");
+            onNavigate("home");
           }}
         >
           <span className="brand-icon">C</span>
@@ -481,31 +370,27 @@ function CareerNestApp() {
         </span>
 
         <div className="footer-navigation">
-          <button type="button" onClick={() => navigateTo("jobs")}>
+          <button type="button" onClick={() => onNavigate("jobs")}>
             Find Jobs
           </button>
-          <button type="button" onClick={() => navigateTo("careers")}>
+          <button type="button" onClick={() => onNavigate("careers")}>
             Explore Careers
           </button>
-          <button type="button" onClick={() => navigateTo("about")}>
+          <button type="button" onClick={() => onNavigate("about")}>
             About Us
           </button>
-          <button type="button" onClick={() => navigateTo("admin-login")}>
+          <button type="button" onClick={() => onNavigate("admin-login")}>
             Admin
           </button>
-          {user && <button type="button" onClick={() => logout().then(() => navigateTo("home"))}>Log out</button>}
+          {user && (
+            <button type="button" onClick={() => logout().then(() => onNavigate("home"))}>
+              Log out
+            </button>
+          )}
         </div>
       </footer>
     </div>
   );
 }
 
-function App() {
-  return (
-    <AuthProvider>
-      <CareerNestApp />
-    </AuthProvider>
-  );
-}
-
-export default App;
+export default HomePage;

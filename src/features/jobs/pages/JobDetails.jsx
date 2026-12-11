@@ -1,8 +1,14 @@
 import { useEffect, useState } from "react";
-import { useAuth } from "./useAuth";
-import { getRecord, removeRecord, saveRecord } from "./localData";
-import { useJobs } from "./useJobs";
-import "./Portal.css";
+import { useAuth } from "../../auth/hooks/useAuth";
+import { getRecord, saveRecord } from "../../../services/localData";
+import { USER_ROLES } from "../../../constants/roles";
+import { getVerifiedAtDate, useJobs } from "../hooks/useJobs";
+import {
+  isJobSavedForUser,
+  removeSavedJobForUser,
+  saveJobForUser,
+} from "../services/savedJobs";
+import "../../../styles/portal.css";
 
 function JobDetails({ jobId, onNavigate }) {
   const { jobs, loading, error } = useJobs();
@@ -15,14 +21,14 @@ function JobDetails({ jobId, onNavigate }) {
   const job = jobs.find((item) => item.id === jobId);
 
   useEffect(() => {
-    if (!user || role !== "student" || !jobId) {
+    if (!user || role !== USER_ROLES.STUDENT || !jobId) {
       setAlreadyTracking(false);
       setAlreadySaved(false);
       return undefined;
     }
     try {
       setAlreadyTracking(Boolean(getRecord("applications", `${jobId}_${user.uid}`)));
-      setAlreadySaved(Boolean(getRecord("savedJobs", `${user.uid}_${jobId}`)));
+      setAlreadySaved(isJobSavedForUser(user.uid, jobId));
       setActionError("");
     } catch (loadError) {
       setActionError(loadError.message || "Unable to load your local opportunity status.");
@@ -33,23 +39,18 @@ function JobDetails({ jobId, onNavigate }) {
   async function saveJob() {
     setActionError("");
     setNotice("");
-    if (!user || role !== "student") {
+    if (!user || role !== USER_ROLES.STUDENT) {
       onNavigate("login");
       return;
     }
     setSaving(true);
     try {
-      const savedId = `${user.uid}_${job.id}`;
       if (alreadySaved) {
-        removeRecord("savedJobs", savedId);
+        removeSavedJobForUser(user.uid, job.id);
         setAlreadySaved(false);
         setNotice("Removed from your saved opportunities.");
       } else {
-        saveRecord("savedJobs", savedId, {
-          userId: user.uid,
-          jobId: job.id,
-          savedAt: new Date().toISOString(),
-        });
+        saveJobForUser(user.uid, job.id);
         setAlreadySaved(true);
         setNotice("Saved to your student dashboard.");
       }
@@ -63,7 +64,7 @@ function JobDetails({ jobId, onNavigate }) {
   async function trackApplication() {
     setActionError("");
     setNotice("");
-    if (!user || role !== "student") {
+    if (!user || role !== USER_ROLES.STUDENT) {
       onNavigate("login");
       return;
     }
@@ -143,9 +144,7 @@ function JobDetails({ jobId, onNavigate }) {
     );
   }
 
-  const verifiedAt = job.verifiedAt?.toDate
-    ? job.verifiedAt.toDate()
-    : new Date(job.verifiedAt);
+  const verifiedAt = getVerifiedAtDate(job);
 
   return (
     <main className="portal-page">
@@ -160,7 +159,15 @@ function JobDetails({ jobId, onNavigate }) {
           <button className="portal-back-link" type="button" onClick={() => onNavigate("jobs")}>← Back to opportunities</button>
           <div className="job-detail-company">
             {job.companyLogoUrl
-              ? <img className="job-company-logo" src={job.companyLogoUrl} alt={`${job.company} logo`} />
+              ? <img
+                className="job-company-logo"
+                src={job.companyLogoUrl}
+                alt={`${job.company} logo`}
+                width="51"
+                height="51"
+                loading="lazy"
+                decoding="async"
+              />
               : <span className="portal-company-mark">{job.companyInitial || job.company?.charAt(0) || "C"}</span>}
             <div><strong>{job.company}</strong><span>{job.companyDescription || job.company}</span></div>
           </div>
@@ -204,12 +211,12 @@ function JobDetails({ jobId, onNavigate }) {
             <a className="portal-primary-button" href={job.applicationUrl} target="_blank" rel="noreferrer">
               Apply on Company Website ↗
             </a>
-            {(!user || role === "student") && (
+            {(!user || role === USER_ROLES.STUDENT) && (
               <>
                 <button className="portal-secondary-button" type="button" onClick={saveJob} disabled={saving}>
                   {saving ? "Please wait..." : alreadySaved ? "♥ Saved job" : "♡ Save job"}
                 </button>
-                {user && role === "student" && (
+                {user && role === USER_ROLES.STUDENT && (
                   <button className="portal-secondary-button" type="button" onClick={trackApplication} disabled={saving || alreadyTracking}>
                     {alreadyTracking ? "Application tracked" : "I applied — track it"}
                   </button>

@@ -1,5 +1,5 @@
 
-import "./About.css";
+import "../styles/About.css";
 
 const values = [
   {
