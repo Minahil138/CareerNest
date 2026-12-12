@@ -8,7 +8,7 @@ export function PageMessage({ children, error = false }) {
   return <p className={error ? "portal-error" : "portal-success"} role={error ? "alert" : "status"}>{children}</p>;
 }
 
-export function DashboardShell({ title, role, tabs, activeTab, onTab, onNavigate, onLogout, children }) {
+export function DashboardShell({ title, role, tabs, activeTab, onTab, onNavigate, onLogout, children, variant = "", sidebarLabel = "" }) {
   const { user, profile, deleteDemoAccount } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
   const [storedImageUrl, setStoredImageUrl] = useState("");
@@ -101,11 +101,12 @@ export function DashboardShell({ title, role, tabs, activeTab, onTab, onNavigate
 
   return (
     <main className="portal-page portal-dashboard">
-      <header className="portal-navbar">
+      <header className={`portal-navbar ${variant === "admin" ? "admin-topbar" : ""}`}>
         <button className="portal-brand" type="button" onClick={() => onNavigate("home")}>
           <span className="portal-brand-mark">C</span><span>Career<span>Nest</span></span>
         </button>
         <div className="portal-header-actions">
+          {variant === "admin" && <button className="admin-notification-button" type="button" aria-label="Notifications" title="Notifications" onClick={() => onTab("activity")}>🔔</button>}
           <span className="portal-role-badge">{role}</span>
           <div className="portal-profile-menu" ref={menuRef}>
             <button className="portal-profile-trigger" type="button" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((open) => !open)}>
@@ -127,6 +128,30 @@ export function DashboardShell({ title, role, tabs, activeTab, onTab, onNavigate
           </div>
         </div>
       </header>
+      {variant === "admin" ? (
+        <div className="admin-shell-layout">
+          <aside className="admin-sidebar" aria-label="Administration navigation">
+            <div className="admin-sidebar-label">{sidebarLabel || "ADMINISTRATION"}</div>
+            {tabs.map(([id, label]) => (
+              <button type="button" className={activeTab === id ? "active" : ""} key={id} onClick={() => onTab(id)}>
+                <span aria-hidden="true">{{
+                  overview: "⌂",
+                  students: "♟",
+                  employers: "▦",
+                  jobs: "▤",
+                  applications: "◇",
+                  activity: "↺",
+                  reports: "⌁",
+                  categories: "≡",
+                  settings: "⚙",
+                }[id] || "•"}</span>
+                <span>{label}</span>
+              </button>
+            ))}
+          </aside>
+          <section className="dashboard-wrap admin-dashboard-wrap">{children}</section>
+        </div>
+      ) : (
       <section className="dashboard-wrap">
         <div className="dashboard-heading">
           <div>
@@ -145,6 +170,7 @@ export function DashboardShell({ title, role, tabs, activeTab, onTab, onNavigate
         <p className="portal-alert" role="note">Front-end demo only. Changes are saved in this browser and are not shared with a service or other users.</p>
         {children}
       </section>
+      )}
     </main>
   );
 }

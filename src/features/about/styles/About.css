@@ -21,23 +21,25 @@
 }
 
 .about-navbar {
-  max-width: 1240px;
-  min-height: 82px;
-  margin: 0 auto;
-  padding: 18px 34px;
+  max-width: none;
+  min-height: 88px;
+  margin: 0;
+  padding: 18px 6%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 26px;
-  border-bottom: 1px solid rgba(41, 72, 56, 0.08);
+  border-bottom: 1px solid #173e30;
+  background: #225d45;
+  box-shadow: 0 6px 18px rgba(34, 93, 69, 0.14);
 }
 
 .about-brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: var(--about-green) !important;
-  font-size: 21px;
+  color: #fff !important;
+  font-size: 26px;
   font-weight: 600;
   letter-spacing: -0.7px;
   white-space: nowrap;
@@ -49,8 +51,8 @@
   display: grid;
   place-items: center;
   border-radius: 12px 12px 12px 4px;
-  background: var(--about-green);
-  color: #fffaf0;
+  background: #fffdf5;
+  color: #225d45;
   font-family: "Cormorant Garamond", Georgia, serif;
   font-size: 26px;
   font-weight: 700;
@@ -63,17 +65,18 @@
 }
 
 .about-nav-links a {
-  color: #777c72;
-  font-size: 11px;
+  color: #f7f9ed;
+  font-size: 15px;
+  font-weight: 700;
   transition: color 0.2s ease;
 }
 
 .about-nav-links a:hover {
-  color: var(--about-green);
+  color: #fff;
 }
 
 .about-nav-note {
-  color: var(--about-sage);
+  color: #dfeccb;
   font-family: "Cormorant Garamond", Georgia, serif;
   font-size: 17px;
   font-style: italic;
@@ -642,7 +645,7 @@
   }
 
   .about-brand {
-    font-size: 19px;
+    font-size: 23px;
   }
 
   .about-nav-links {
@@ -655,6 +658,7 @@
 
   .about-nav-links a {
     flex-shrink: 0;
+    font-size: 13px;
   }
 
   .about-hero {

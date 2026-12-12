@@ -1,8 +1,11 @@
 
 :root {
   font-family: 'DM Sans', sans-serif;
-  color: #24362d;
+  color: #1e3127;
   background: #fbf9f2;
+  --text-primary: #1e3127;
+  --text-secondary: #46564c;
+  --text-muted: #626f66;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
@@ -22,6 +25,7 @@ body {
   min-width: 320px;
   min-height: 100vh;
   margin: 0;
+  color: var(--text-primary);
 }
 
 button,

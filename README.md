@@ -21,6 +21,9 @@ No environment variables or external service configuration are required for the 
 - File selections are not uploaded or saved. Resume sharing, profile images, and company logos require a backend and are not available in this demo.
 - Curated opportunities link to their original employer pages. Their live availability and eligibility should be checked on the employer's website before applying.
 - Clearing this site's local storage removes local demo accounts and changes.
+- The Admin Dashboard uses browser-local records created by CareerNest accounts and listings.
+- Administrative action logs are saved in browser local storage.
+- Existing browser-local employer, listing, application and category records are shown alongside mock records and support real frontend CRUD interactions.
 
 ## Verify
 

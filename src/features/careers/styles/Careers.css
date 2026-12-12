@@ -21,23 +21,25 @@
 
 .careers-navbar {
   min-height: 82px;
-  max-width: 1240px;
-  margin: 0 auto;
-  padding: 18px 34px;
+  max-width: none;
+  margin: 0;
+  padding: 18px 6%;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 28px;
-  border-bottom: 1px solid rgba(37, 75, 60, 0.08);
+  border-bottom: 1px solid #173e30;
+  background: #225d45;
+  box-shadow: 0 6px 18px rgba(34, 93, 69, 0.14);
 }
 
 .careers-brand {
   display: inline-flex;
   align-items: center;
   gap: 10px;
-  color: var(--career-green) !important;
+  color: #fff !important;
   font-weight: 600;
-  font-size: 21px;
+  font-size: 26px;
   letter-spacing: -0.7px;
   white-space: nowrap;
 }
@@ -47,8 +49,8 @@
   height: 36px;
   display: grid;
   place-items: center;
-  background: var(--career-green);
-  color: #fffaf0;
+  background: #fffdf5;
+  color: #225d45;
   border-radius: 12px 12px 12px 4px;
   font-family: "Cormorant Garamond", serif;
   font-size: 26px;
@@ -63,15 +65,15 @@
 }
 
 .careers-nav-links a {
-  color: #777c72;
-  font-size: 12px;
-  font-weight: 500;
+  color: #f7f9ed;
+  font-size: 15px;
+  font-weight: 700;
   transition: color 0.2s ease;
 }
 
 .careers-nav-links a:hover,
 .careers-nav-links a.active {
-  color: var(--career-green);
+  color: #fff;
 }
 
 .careers-nav-links a.active {
@@ -79,7 +81,7 @@
 }
 
 .careers-nav-note {
-  color: var(--career-sage);
+  color: #dfeccb;
   font-family: "Cormorant Garamond", serif;
   font-size: 17px;
   font-style: italic;
@@ -818,7 +820,7 @@
   }
 
   .careers-brand {
-    font-size: 19px;
+    font-size: 23px;
   }
 
   .careers-nav-links {
@@ -831,6 +833,7 @@
 
   .careers-nav-links a {
     white-space: nowrap;
+    font-size: 13px;
   }
 
   .careers-hero {
