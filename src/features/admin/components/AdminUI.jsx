@@ -82,4 +82,3 @@ export function Toast({ message, type = "success", onClose }) {
   }, [onClose]);
   return <div className={`admin-toast admin-toast-${type}`} role="status"><span>{type === "success" ? "✓" : "!"}</span><p>{message}</p><button type="button" onClick={onClose} aria-label="Dismiss">×</button></div>;
 }
-
