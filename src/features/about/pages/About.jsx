@@ -104,7 +104,7 @@ function About({ onNavigate }) {
 
           <p>
             Finding your direction shouldn't feel overwhelming. CareerNest
-            is designed to help students and early-career explorers discover
+            is designed to help job hunters and early-career explorers discover
             opportunities, explore career paths, and move forward with
             greater confidence.
           </p>
@@ -290,7 +290,7 @@ function About({ onNavigate }) {
 
           <p>
             Our mission is to make career exploration and early opportunities
-            easier to navigate, so students and aspiring professionals can
+            easier to navigate, so job hunters and aspiring professionals can
             discover their options, build useful skills, and take their next
             steps with confidence.
           </p>

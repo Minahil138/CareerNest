@@ -55,7 +55,7 @@ export const curatedJobs = [
     ],
     skills: ["Computer science", "Data structures", "Algorithms", "Distributed systems"],
     qualifications: [
-      "University student graduating in 2027; see the official posting for full requirements.",
+      "University-level job hunter graduating in 2027; see the official posting for full requirements.",
     ],
     location: "Madrid, Spain",
     type: "Internship",
@@ -94,7 +94,7 @@ export const curatedJobs = [
     ],
     skills: ["Java", "Python", "Go", "C++", "JavaScript", "Node.js"],
     qualifications: [
-      "Current bachelor's or master's student; confirm graduation date and work authorization in the official posting.",
+      "Current bachelor's or master's job hunter; confirm graduation date and work authorization in the official posting.",
     ],
     location: "Austin, New York City, or San Francisco",
     type: "Internship",

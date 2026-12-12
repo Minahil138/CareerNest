@@ -207,7 +207,7 @@ function HomePage({ onNavigate }) {
         <section className="trust-strip" aria-label="CareerNest benefits">
           <div>
             <span className="trust-check">✓</span>
-            Student-friendly opportunities
+            Job Hunter-friendly opportunities
           </div>
           <div>
             <span className="trust-check">✓</span>
@@ -374,7 +374,7 @@ function HomePage({ onNavigate }) {
           </span>
         </a>
 
-        <p>Helping students take their next career step.</p>
+        <p>Helping job hunters take their next career step.</p>
 
         <span className="copyright">
           © 2026 CareerNest. Built for your next chapter.

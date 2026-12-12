@@ -257,6 +257,20 @@ function EmployerDashboard({ onNavigate }) {
     }
   }
 
+  async function closeJob(job) {
+    if (!window.confirm(`Close applications for "${job.title}"?`)) return;
+    try {
+      saveRecord("jobs", job.id, {
+        status: "closed",
+        updatedAt: new Date().toISOString(),
+      }, { merge: true });
+      await refresh();
+      setMessage("Listing closed. Saved applicants will see the updated status.");
+    } catch (closeError) {
+      setError(closeError.message || "Unable to close this listing.");
+    }
+  }
+
   async function removeJob(job) {
     if (!window.confirm(`Delete "${job.title}"? This will not remove application history.`)) return;
     try {
@@ -301,12 +315,12 @@ function EmployerDashboard({ onNavigate }) {
                 <article className="portal-stat"><span>Total applicants</span><strong>{applications.length}</strong></article>
               </div>
               <div className="portal-section-heading"><div><span className="portal-kicker">EMPLOYER TOOLS</span><h2>Manage your opportunities</h2></div><button className="portal-primary-button" type="button" onClick={startNewJob}>＋ Create a listing</button></div>
-              <JobManagementList jobs={jobsWithApplicants} onEdit={startEditJob} onRemove={removeJob} />
+              <JobManagementList jobs={jobsWithApplicants} onEdit={startEditJob} onClose={closeJob} onRemove={removeJob} />
             </>
           )}
           {tab === "company" && (
             <form className="portal-card portal-form" onSubmit={saveCompany}>
-              <span className="portal-kicker">COMPANY PROFILE</span><h2>Tell students about your organization</h2>
+              <span className="portal-kicker">COMPANY PROFILE</span><h2>Tell job hunters about your organization</h2>
               <label className="portal-field">Company name<input required value={company.name || ""} onChange={(event) => setCompanyField("name", event.target.value)} /></label>
               <label className="portal-field">Company logo
                 {logoUrl
@@ -354,18 +368,18 @@ function EmployerDashboard({ onNavigate }) {
                   <div className="portal-form-actions"><button className="portal-primary-button" disabled={busy}>{busy ? "Saving..." : editingJob ? "Save and resubmit for review" : "Submit for approval"}</button><button className="portal-secondary-button" type="button" onClick={() => { setEditingJob(null); setJobForm({}); }}>Cancel</button></div>
                 </form>
               )}
-              <JobManagementList jobs={jobsWithApplicants} onEdit={startEditJob} onRemove={removeJob} />
+              <JobManagementList jobs={jobsWithApplicants} onEdit={startEditJob} onClose={closeJob} onRemove={removeJob} />
             </>
           )}
           {tab === "applicants" && (
             <section className="portal-section">
               <div className="portal-section-heading"><div><span className="portal-kicker">APPLICATIONS</span><h2>Review applicants</h2></div></div>
-              {!applications.length ? <div className="portal-empty">Applicants will appear when students apply to your approved listings.</div> : (
+              {!applications.length ? <div className="portal-empty">Applicants will appear when job hunters apply to your approved listings.</div> : (
                 <div className="portal-record-list">
                   {applications.map((application) => (
                     <article className="portal-record applicant-record" key={application.id}>
-                      <span className="portal-company-mark">{application.studentName?.charAt(0) || "S"}</span>
-                      <div className="portal-record-copy"><strong>{application.studentName || "Student applicant"}</strong><span>{application.jobTitle} · {application.company}</span><small>{application.studentEmail}</small></div>
+                      <span className="portal-company-mark">{application.studentName?.charAt(0) || "J"}</span>
+                      <div className="portal-record-copy"><strong>{application.studentName || "Job hunter applicant"}</strong><span>{application.jobTitle} · {application.company}</span><small>{application.studentEmail}</small></div>
                       {application.resumeName && <small>Resume selected by applicant: {application.resumeName}. File sharing is unavailable in this demo.</small>}
                       <label className="portal-field compact-field">Status<select value={application.status} onChange={(event) => changeApplicationStatus(application, event.target.value)}><option value="applied">Applied</option><option value="under-review">Under review</option><option value="shortlisted">Shortlisted</option><option value="rejected">Rejected</option><option value="accepted">Accepted</option></select></label>
                     </article>
@@ -380,7 +394,7 @@ function EmployerDashboard({ onNavigate }) {
   );
 }
 
-function JobManagementList({ jobs, onEdit, onRemove }) {
+function JobManagementList({ jobs, onEdit, onClose, onRemove }) {
   if (!jobs.length) return <div className="portal-empty">You have no job listings yet. Create one when your company profile is ready.</div>;
   return (
     <div className="portal-record-list">
@@ -389,6 +403,7 @@ function JobManagementList({ jobs, onEdit, onRemove }) {
           <span className={`portal-status status-${isCurrentJob(job) ? job.status : "expired"}`}>{isCurrentJob(job) ? job.status : "expired"}</span>
           <div className="portal-record-copy"><strong>{job.title}</strong><span>{job.location} · {job.type}</span><small>{job.applicationCount || 0} applicants</small></div>
           <button className="portal-secondary-button" type="button" onClick={() => onEdit(job)}>Edit</button>
+          {job.status === "approved" && isCurrentJob(job) && <button className="portal-secondary-button" type="button" onClick={() => onClose(job)}>Close applications</button>}
           <button className="portal-text-button danger-text" type="button" onClick={() => onRemove(job)}>Delete</button>
         </article>
       ))}

@@ -11,6 +11,7 @@ import {
 } from "../services/savedJobs";
 import "../../../styles/portal.css";
 import CompanyLogo from "../components/CompanyLogo";
+import { getExternalAvailability, getStatusLabel } from "../services/jobStatus";
 
 function JobDetails({ jobId, onNavigate }) {
   const { jobs, loading, error } = useJobs();
@@ -69,7 +70,7 @@ function JobDetails({ jobId, onNavigate }) {
       } else {
         saveJobForUser(user.uid, job);
         setAlreadySaved(true);
-        setNotice("Saved to your student dashboard.");
+        setNotice("Saved to your job hunter dashboard.");
       }
     } catch (saveError) {
       setActionError(saveError.message || "Unable to save this opportunity.");
@@ -162,6 +163,9 @@ function JobDetails({ jobId, onNavigate }) {
   }
 
   const postedDate = job.publishedAt ? new Date(job.publishedAt) : null;
+  const externalStatus = job.kind === "external" || job.status === "closed" ? getExternalAvailability(job) : "active";
+  const statusLabel = job.kind === "external" ? getStatusLabel(externalStatus) : (job.status === "closed" ? "Applications Closed" : "Employer Listing");
+  const applicationDisabled = ["closed", "expired", "unavailable"].includes(externalStatus) || job.status === "closed";
 
   return (
     <main className="portal-page">
@@ -179,12 +183,22 @@ function JobDetails({ jobId, onNavigate }) {
             <div><strong>{job.company}</strong><span>{job.companyDescription || job.company}</span></div>
           </div>
           {job.type && <span className="portal-tag">{job.type}</span>}
+          {job.kind === "external" && <span className={`find-job-status status-${externalStatus}`}>{statusLabel}</span>}
           <h1>{job.title}</h1>
           <p className="job-detail-meta">{[job.location, job.category, job.workMode, job.salary].filter(Boolean).join(" · ")}</p>
           {job.deadline && <p className="job-detail-meta">Application deadline: {job.deadline}</p>}
           {postedDate && !Number.isNaN(postedDate.getTime()) && <p className="job-detail-meta">Posted: {postedDate.toLocaleDateString()}</p>}
           {job.isUnavailable && <p className="portal-alert">This saved listing is no longer present in the latest feed. It may have expired; check the original posting before applying.</p>}
           {job.isStale && <p className="portal-alert">The live source could not be refreshed. This cached listing may no longer be active.</p>}
+          {applicationDisabled && (
+            <p className="portal-alert">
+              {externalStatus === "closed"
+                ? "Applications are closed. You can keep this listing saved, but it should not be reapplied to."
+                : externalStatus === "expired"
+                  ? "The published application deadline has passed."
+                  : "CareerNest could not verify that this listing is still available. Check the original posting before applying."}
+            </p>
+          )}
 
           <section className="job-detail-section">
             <h2>About this opportunity</h2>
@@ -219,14 +233,15 @@ function JobDetails({ jobId, onNavigate }) {
           {notice && <p className="portal-success" role="status">{notice}</p>}
           {actionError && <p className="portal-error" role="alert">{actionError}</p>}
           <div className="job-detail-actions">
-            {job.applicationUrl && <a className="portal-primary-button" href={job.applicationUrl} target="_blank" rel="noreferrer">{job.source ? "Apply / view original posting ↗" : "Apply on Company Website ↗"}</a>}
+            {job.applicationUrl && !applicationDisabled && <a className="portal-primary-button" href={job.applicationUrl} target="_blank" rel="noreferrer">{job.source ? "Apply / view original posting ↗" : "Apply on Company Website ↗"}</a>}
+            {applicationDisabled && <button className="portal-primary-button" type="button" disabled>{externalStatus === "closed" ? "Applications Closed" : externalStatus === "expired" ? "Expired" : "Availability Unverified"}</button>}
             {(!user || role === USER_ROLES.STUDENT) && (
               <>
                 <button className="portal-secondary-button" type="button" onClick={saveJob} disabled={saving}>
                   {saving ? "Please wait..." : alreadySaved ? "♥ Saved job" : "♡ Save job"}
                 </button>
                 {user && role === USER_ROLES.STUDENT && (
-                  <button className="portal-secondary-button" type="button" onClick={trackApplication} disabled={saving || alreadyTracking}>
+                  <button className="portal-secondary-button" type="button" onClick={trackApplication} disabled={saving || alreadyTracking || applicationDisabled}>
                     {alreadyTracking ? "Application tracked" : "I applied — track it"}
                   </button>
                 )}
@@ -244,7 +259,7 @@ function JobDetails({ jobId, onNavigate }) {
               <dt>Location</dt><dd>{job.location}</dd>
               <dt>Category</dt><dd>{job.category}</dd>
               {job.source && <><dt>Source</dt><dd>{job.source}</dd></>}
-              <dt>Opportunity status</dt><dd>{job.source ? (job.isUnavailable || job.isStale ? "May no longer be active — verify with source" : "Source-listed; verify before applying") : job.status === "approved" ? "Open — verify on company site" : job.status}</dd>
+              <dt>Opportunity status</dt><dd>{job.source ? statusLabel : job.status === "approved" ? "Open — verify on company site" : job.status}</dd>
             </dl>
           </div>
           <p className="portal-muted">Applications are handled by the original job source or employer. CareerNest does not collect or submit applications for external listings.</p>

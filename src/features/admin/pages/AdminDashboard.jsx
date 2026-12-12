@@ -202,7 +202,7 @@ function AdminDashboard({ onNavigate }) {
           {tab === "overview" && (
             <>
               <div className="dashboard-stats">
-                <article className="portal-stat"><span>Students</span><strong>{users.filter((item) => item.role === USER_ROLES.STUDENT).length}</strong></article>
+                <article className="portal-stat"><span>Job Hunters</span><strong>{users.filter((item) => item.role === USER_ROLES.STUDENT).length}</strong></article>
                 <article className="portal-stat"><span>Employers</span><strong>{employers.length}</strong></article>
                 <article className="portal-stat"><span>Total listings</span><strong>{jobs.length}</strong></article>
                 <article className="portal-stat"><span>Pending approval</span><strong>{jobs.filter((item) => item.status === "pending").length}</strong></article>

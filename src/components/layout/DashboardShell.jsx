@@ -120,7 +120,7 @@ export function DashboardShell({ title, role, tabs, activeTab, onTab, onNavigate
                   : <span>{(role === "Employer" ? companyName : profile?.displayName || role)?.charAt(0).toUpperCase()}</span>}
                 <div><strong>{role === "Employer" ? companyName : profile?.displayName || role}</strong><small>{profile?.email || ""}</small></div>
               </div>
-              {role === "Student" ? studentMenu : role === "Employer" ? employerMenu : null}
+              {role === "Job Hunter" ? studentMenu : role === "Employer" ? employerMenu : null}
               {role !== "Admin" && <button className="portal-profile-danger" type="button" onClick={deleteAccount}><span>Delete Account</span></button>}
               <button type="button" onClick={() => Promise.resolve(onLogout()).then(() => onNavigate("home"))}><span>Logout</span></button>
             </div>

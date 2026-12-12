@@ -93,7 +93,7 @@ function AuthPage({ page, onNavigate }) {
           </p>
           <div className="auth-note">
             <span aria-hidden="true">✦</span>
-            <span>Designed for students, employers, and early-career growth.</span>
+            <span>Designed for job hunters, employers, and early-career growth.</span>
           </div>
         </div>
 
@@ -118,7 +118,7 @@ function AuthPage({ page, onNavigate }) {
               <label className="portal-field">
                 I am a
                 <select name="role" value={form.role} onChange={updateField}>
-                  <option value={USER_ROLES.STUDENT}>Student</option>
+                  <option value={USER_ROLES.STUDENT}>Job Hunter</option>
                   <option value={USER_ROLES.EMPLOYER}>Employer</option>
                 </select>
               </label>
@@ -169,10 +169,10 @@ function AuthPage({ page, onNavigate }) {
           )}
           {adminOnly && (
             <button className="portal-text-button" type="button" onClick={() => onNavigate("login")}>
-              Back to student and employer login
+              Back to job hunter and employer login
             </button>
           )}
-          {registering && <p className="auth-role-note">Public registration is limited to Student and Employer accounts.</p>}
+          {registering && <p className="auth-role-note">Public registration is limited to Job Hunter and Employer accounts.</p>}
         </form>
       </section>
     </main>

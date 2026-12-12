@@ -41,7 +41,7 @@ export function AuthProvider({ children }) {
   const register = useCallback(async ({ email, displayName, role: requestedRole }) => {
     const normalizedEmail = email.trim().toLowerCase();
     if (!REGISTRABLE_ROLES.includes(requestedRole)) {
-      throw new Error("Choose Student or Employer to create a demo account.");
+      throw new Error("Choose Job Hunter or Employer to create a demo account.");
     }
     if (getRecords("users").some((item) => item.email.toLowerCase() === normalizedEmail)) {
       throw new Error("A local demo account already exists for this email. Log in instead.");

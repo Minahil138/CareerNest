@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getRecords } from "../../../services/localData";
-import { fetchExternalJobsPage } from "../services/externalJobs";
+import {
+  fetchExternalJobsPage,
+  refreshExternalJobs,
+  getExternalRefreshState,
+} from "../services/externalJobs";
 
 export function isCurrentJob(job, now = Date.now()) {
+  if (job.status === "closed") return false;
   const deadline = job.deadline
     ? new Date(`${job.deadline}T23:59:59`).getTime()
     : null;
@@ -17,9 +22,36 @@ export function useJobs() {
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState("");
+  const [lastSuccessfulAt, setLastSuccessfulAt] = useState(getExternalRefreshState().lastSuccessfulAt || null);
+  const [newJobIds, setNewJobIds] = useState(getExternalRefreshState().newIds || []);
+  const [refreshing, setRefreshing] = useState(false);
   const feedStatesRef = useRef({});
   const loadingMoreRef = useRef(false);
   const mountedRef = useRef(false);
+  const refreshingRef = useRef(false);
+  const refreshJobs = useCallback(async () => {
+    if (refreshingRef.current) return { jobs: [], warnings: "" };
+    refreshingRef.current = true;
+    setRefreshing(true);
+    try {
+      const result = await refreshExternalJobs();
+      if (mountedRef.current) {
+        setExternalJobs(result.jobs);
+        feedStatesRef.current = result.feedStates;
+        setFeedStates(result.feedStates);
+        setError(result.warnings.join(" "));
+        setLastSuccessfulAt(result.lastSuccessfulAt);
+        setNewJobIds(result.newIds || []);
+      }
+      return result;
+    } catch (refreshError) {
+      if (mountedRef.current) setError(refreshError.message || "Unable to refresh live job feeds.");
+      return { jobs: [], warnings: refreshError.message };
+    } finally {
+      refreshingRef.current = false;
+      if (mountedRef.current) setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -27,20 +59,27 @@ export function useJobs() {
     function loadLocalJobs() {
       try {
         const storedJobs = getRecords("jobs");
-        setLocalJobs(storedJobs.filter((job) => job.kind !== "curated" && job.status === "approved" && isCurrentJob(job)));
+        setLocalJobs(storedJobs.filter((job) =>
+          job.kind !== "curated"
+          && ["approved", "closed"].includes(job.status)
+          && (job.status === "closed" || isCurrentJob(job))
+        ));
       } catch (loadError) {
         if (active) setError(loadError.message || "Unable to load CareerNest employer listings.");
       }
     }
 
     loadLocalJobs();
-    fetchExternalJobsPage()
+    fetchExternalJobsPage(undefined, { reconcile: true })
       .then(({ jobs, feedStates: nextFeedStates, warnings }) => {
         if (!active) return;
         setExternalJobs(jobs);
         feedStatesRef.current = nextFeedStates;
         setFeedStates(nextFeedStates);
         setError(warnings.join(" "));
+        const refreshState = getExternalRefreshState();
+        setLastSuccessfulAt(refreshState.lastSuccessfulAt || null);
+        setNewJobIds(refreshState.newIds || []);
       })
       .catch((loadError) => {
         if (active) setError(loadError.message || "Unable to load live job feeds.");
@@ -54,13 +93,22 @@ export function useJobs() {
     }
     window.addEventListener("careernest-data-change", handleLocalChange);
     window.addEventListener("storage", handleLocalChange);
+    const refreshTimer = window.setInterval(() => {
+      if (document.visibilityState === "visible") {
+        const lastCheck = getExternalRefreshState().lastSuccessfulAt || 0;
+        if (Date.now() - lastCheck >= 24 * 60 * 60 * 1000) {
+          refreshJobs();
+        }
+      }
+    }, 60 * 60 * 1000);
     return () => {
       active = false;
       mountedRef.current = false;
       window.removeEventListener("careernest-data-change", handleLocalChange);
       window.removeEventListener("storage", handleLocalChange);
+      window.clearInterval(refreshTimer);
     };
-  }, []);
+  }, [refreshJobs]);
 
   const loadMore = useCallback(async () => {
     if (loadingMoreRef.current) return { jobs: [], hasMore: true, error: "" };
@@ -97,5 +145,16 @@ export function useJobs() {
 
   const jobs = useMemo(() => [...externalJobs, ...localJobs], [externalJobs, localJobs]);
   const hasMore = Object.values(feedStates).some((state) => state.hasMore);
-  return { jobs, loading, loadingMore, error, hasMore, loadMore };
+  return {
+    jobs,
+    loading,
+    loadingMore,
+    error,
+    hasMore,
+    loadMore,
+    refreshJobs,
+    refreshing,
+    lastSuccessfulAt,
+    newJobIds,
+  };
 }

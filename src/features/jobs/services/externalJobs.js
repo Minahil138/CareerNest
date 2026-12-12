@@ -1,9 +1,31 @@
 import { getStoredFile, putStoredFile } from "../../../services/fileStorage";
 
-const CACHE_DURATION = 60 * 60 * 1000;
+// Public active-listing feeds: cache and refresh no more often than once every 24 hours.
+const CACHE_DURATION = 24 * 60 * 60 * 1000;
 const inFlightPageRequests = new Map();
 const loadedJobs = new Map();
 let loadedFeedStates = null;
+let inFlightRefresh = null;
+const REFRESH_STATE_KEY = "careernest-external-refresh-v1";
+
+function readRefreshState() {
+  try {
+    return JSON.parse(window.localStorage.getItem(REFRESH_STATE_KEY) || "{}");
+  } catch {
+    return {};
+  }
+}
+
+function writeRefreshState(changes) {
+  try {
+    window.localStorage.setItem(REFRESH_STATE_KEY, JSON.stringify({
+      ...readRefreshState(),
+      ...changes,
+    }));
+  } catch {
+    // The refresh can continue when browser storage is unavailable.
+  }
+}
 
 const FEEDS = [
   {
@@ -128,6 +150,8 @@ function mapArbeitnow(job, feedCountry = "") {
     kind: "external",
     createdAt: Number.isFinite(timestamp) ? new Date(timestamp * 1000).toISOString() : "",
     sourceJobTypes: jobTypes,
+    rawStatus: job.status || "",
+    availabilityStatus: "active",
   };
 }
 
@@ -184,6 +208,8 @@ function mapJobicy(job) {
     sourceJobTypes: rawTypes,
     jobLevel: level,
     jobLevelSlugs: Array.isArray(job.jobLevelSlugs) ? job.jobLevelSlugs : [],
+    rawStatus: job.status || job.jobStatus || "",
+    availabilityStatus: "active",
   };
 }
 
@@ -231,7 +257,7 @@ function getFeedPageRequest(feed, previousState) {
   };
 }
 
-async function fetchFeedPage(feed, previousState) {
+async function fetchFeedPage(feed, previousState, options = {}) {
   const request = getFeedPageRequest(feed, previousState);
   let cached = null;
   let cacheWarning = "";
@@ -240,7 +266,7 @@ async function fetchFeedPage(feed, previousState) {
   } catch (error) {
     cacheWarning = `Could not read the ${feed.name} cache: ${error.message}`;
   }
-  const isFresh = cached?.savedAt && Date.now() - cached.savedAt < CACHE_DURATION;
+  const isFresh = !options.force && cached?.savedAt && Date.now() - cached.savedAt < CACHE_DURATION;
   if (isFresh && Array.isArray(cached.jobs) && cached.pagination) {
     return { ...cached, stale: false, warning: cacheWarning };
   }
@@ -250,7 +276,11 @@ async function fetchFeedPage(feed, previousState) {
 
   const pageRequest = (async () => {
     try {
-      const response = await fetch(request.url, { headers: { Accept: "application/json" } });
+      const controller = options.signal ? null : new AbortController();
+      const response = await fetch(request.url, {
+        headers: { Accept: "application/json" },
+        signal: options.signal || controller?.signal,
+      });
       if (!response.ok) throw new Error(`Request failed (${response.status}).`);
       const payload = await response.json();
       const jobs = feed.map(payload).filter((job) => job.title && job.company && job.sourceUrl);
@@ -281,7 +311,7 @@ async function fetchFeedPage(feed, previousState) {
   }
 }
 
-export async function fetchExternalJobsPage(previousFeedStates) {
+export async function fetchExternalJobsPage(previousFeedStates, options = {}) {
   if (previousFeedStates === undefined && loadedFeedStates) {
     return {
       jobs: [...loadedJobs.values()],
@@ -297,7 +327,7 @@ export async function fetchExternalJobsPage(previousFeedStates) {
       return { key: feed.key, jobs: [], state: previousState, stale: false, warning: "" };
     }
     try {
-      const page = await fetchFeedPage(feed, previousState);
+      const page = await fetchFeedPage(feed, previousState, options);
       return {
         key: feed.key,
         jobs: page.jobs.map((job) => ({ ...job, isStale: page.stale })),
@@ -319,10 +349,53 @@ export async function fetchExternalJobsPage(previousFeedStates) {
   const warnings = results.map((result) => result.warning).filter(Boolean);
   results.forEach((result) => result.jobs.forEach((job) => loadedJobs.set(job.id, job)));
   loadedFeedStates = { ...(loadedFeedStates || {}), ...feedStates };
+  const successful = results.filter((result) => !result.warning && result.jobs.length >= 0);
+  if (options.reconcile && successful.length) {
+    const seenIds = new Set(results.flatMap((result) => result.jobs.map((job) => job.id)));
+    const prior = readRefreshState();
+    const knownIds = new Set(prior.seenIds || []);
+    const newIds = [...seenIds].filter((id) => !knownIds.has(id));
+    writeRefreshState({
+      lastSuccessfulAt: Date.now(),
+      seenIds: [...new Set([...(prior.seenIds || []), ...seenIds])],
+      newIds,
+    });
+  }
+  const refreshState = readRefreshState();
   return {
     jobs: [...loadedJobs.values()],
     feedStates: loadedFeedStates,
     warnings,
     hasMore: Object.values(loadedFeedStates).some((state) => state.hasMore),
+    lastSuccessfulAt: refreshState.lastSuccessfulAt || null,
+    newIds: refreshState.newIds || [],
   };
+}
+
+export function getExternalRefreshState() {
+  return readRefreshState();
+}
+
+export function acknowledgeNewJobs(jobIds = []) {
+  const state = readRefreshState();
+  const remaining = (state.newIds || []).filter((id) => !jobIds.includes(id));
+  writeRefreshState({ newIds: remaining });
+}
+
+export function refreshExternalJobs(options = {}) {
+  if (inFlightRefresh) return inFlightRefresh;
+  const controller = new AbortController();
+  inFlightRefresh = (async () => {
+    try {
+      return await fetchExternalJobsPage({}, {
+        force: true,
+        reconcile: true,
+        signal: controller.signal,
+        ...options,
+      });
+    } finally {
+      inFlightRefresh = null;
+    }
+  })();
+  return inFlightRefresh;
 }

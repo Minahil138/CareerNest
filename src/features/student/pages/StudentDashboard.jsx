@@ -9,6 +9,7 @@ import {
 } from "../../jobs/services/savedJobs";
 import { getStoredFile, putStoredFile, removeStoredFile } from "../../../services/fileStorage";
 import CompanyLogo from "../../jobs/components/CompanyLogo";
+import { getExternalAvailability, getStatusLabel } from "../../jobs/services/jobStatus";
 
 const studentTabs = [
   ["overview", "Overview"],
@@ -214,7 +215,7 @@ function StudentDashboard({ onNavigate }) {
   );
 
   return (
-    <DashboardShell title={`Welcome, ${profile?.displayName || "there"}`} role="Student" tabs={studentTabs} activeTab={tab} onTab={setTab} onNavigate={onNavigate} onLogout={logout}>
+    <DashboardShell title={`Welcome, ${profile?.displayName || "there"}`} role="Job Hunter" tabs={studentTabs} activeTab={tab} onTab={setTab} onNavigate={onNavigate} onLogout={logout}>
       {error && <PageMessage error>{error}</PageMessage>}
       {message && <PageMessage>{message}</PageMessage>}
       {loading ? <div className="portal-empty">Loading your workspace…</div> : (
@@ -238,13 +239,13 @@ function StudentDashboard({ onNavigate }) {
           )}
           {tab === "profile" && (
             <form className="portal-card portal-form" onSubmit={saveProfile}>
-              <span className="portal-kicker">YOUR PROFILE</span><h2>Build your student profile</h2>
+              <span className="portal-kicker">YOUR PROFILE</span><h2>Build your job hunter profile</h2>
               <label className="portal-field">Full name<input required minLength="2" maxLength="100" value={form.displayName || ""} onChange={(event) => setForm({ ...form, displayName: event.target.value })} /></label>
               <label className="portal-field">Email address<input value={user.email || ""} disabled /></label>
               <label className="portal-field">Profile picture
                 {photoUrl
                   ? <img className="portal-upload-preview" src={photoUrl} alt="Your profile" />
-                  : <span className="portal-upload-placeholder">{(profile?.displayName || "Student").charAt(0).toUpperCase()}</span>}
+                  : <span className="portal-upload-placeholder">{(profile?.displayName || "Job Hunter").charAt(0).toUpperCase()}</span>}
                 {profile?.photoFileName && <small>Uploaded file: {profile.photoFileName}</small>}
                 <input type="file" accept="image/png,image/jpeg,image/webp" onChange={uploadProfilePicture} disabled={busy} />
                 <small>PNG, JPEG, or WebP; less than 2 MB. Stored locally in this browser.</small>
@@ -276,15 +277,20 @@ function OpportunityList({ jobs, onDetails, onRemove, empty }) {
   if (!jobs.length) return <div className="portal-empty">{empty}</div>;
   return (
     <div className="portal-record-list">
-      {jobs.map((job) => (
+      {jobs.map((job) => {
+        const status = job.kind === "external" ? getExternalAvailability(job) : "active";
+        const disabled = job.kind === "external" && ["closed", "expired", "unavailable"].includes(status);
+        return (
         <article className="portal-record" key={job.id}>
           <CompanyLogo src={job.companyLogoUrl} name={job.company} imageClassName="portal-company-mark external-company-logo" placeholderClassName="portal-company-mark" />
-          <div className="portal-record-copy"><strong>{job.title}</strong><span>{job.company} · {job.location}</span><small>{job.type || "Employment type not specified"} · {job.isUnavailable ? "May no longer be active" : job.source || job.status}</small></div>
+          <div className="portal-record-copy"><strong>{job.title}</strong><span>{job.company} · {job.location}</span><small>{job.type || "Employment type not specified"} · {job.kind === "external" ? getStatusLabel(status) : job.status}</small></div>
           <button className="portal-secondary-button" type="button" onClick={() => onDetails(job)}>Details</button>
-          {job.applicationUrl && <a className="portal-secondary-button" href={job.applicationUrl} target="_blank" rel="noreferrer">Original posting ↗</a>}
+          {job.applicationUrl && !disabled && <a className="portal-secondary-button" href={job.applicationUrl} target="_blank" rel="noreferrer">Original posting ↗</a>}
+          {disabled && <span className="portal-status">{getStatusLabel(status)}</span>}
           {onRemove && <button className="portal-text-button" type="button" onClick={() => onRemove(job.id)}>Remove</button>}
         </article>
-      ))}
+        );
+      })}
     </div>
   );
 }

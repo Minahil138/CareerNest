@@ -5,6 +5,7 @@ import { USER_ROLES } from "../../../constants/roles";
 import { getSavedJobsForUser, removeSavedJobForUser, saveJobForUser } from "../services/savedJobs";
 import { useJobs } from "../hooks/useJobs";
 import CompanyLogo from "../components/CompanyLogo";
+import { getExternalAvailability, getStatusLabel } from "../services/jobStatus";
 import "../styles/Jobs.css";
 
 function matchesJob(job, filters) {
@@ -37,7 +38,18 @@ function matchesJob(job, filters) {
 
 function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
   const { user, role } = useAuth();
-  const { jobs, loading, loadingMore, error: loadError, hasMore, loadMore } = useJobs();
+  const {
+    jobs,
+    loading,
+    loadingMore,
+    error: loadError,
+    hasMore,
+    loadMore,
+    refreshJobs,
+    refreshing,
+    lastSuccessfulAt,
+    newJobIds,
+  } = useJobs();
   const [search, setSearch] = useState(initialSearch);
   const [searchDraft, setSearchDraft] = useState(initialSearch);
   const [jobType, setJobType] = useState("All");
@@ -107,7 +119,12 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
 
   const filteredJobs = useMemo(() => {
     const query = search.trim().toLowerCase();
-    const filtered = jobs.filter((job) => matchesJob(job, filters));
+    const filtered = jobs.filter((job) => {
+      if (!matchesJob(job, filters)) return false;
+      if (job.kind !== "external") return true;
+      const status = getExternalAvailability(job);
+      return status === "active" || (filters.showSavedOnly && filters.savedJobs.includes(job.id));
+    });
     filtered.sort((left, right) => {
       if (sortBy === "relevance" && query) {
         const score = (job) => {
@@ -127,7 +144,10 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
   const totalPages = hasMore ? null : loadedPageCount;
   const firstResult = filteredJobs.length ? (currentPage - 1) * pageSize + 1 : 0;
   const lastResult = Math.min(currentPage * pageSize, filteredJobs.length);
-  const pageJobs = filteredJobs.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const pageJobs = (!user && role !== USER_ROLES.STUDENT)
+    ? filteredJobs.slice(0, 3)
+    : filteredJobs.slice((currentPage - 1) * pageSize, currentPage * pageSize);
+  const isPublicPreview = !user || role !== USER_ROLES.STUDENT;
   const firstPageNumber = Math.max(1, Math.min(currentPage - 2, loadedPageCount - 4));
   const pageNumbers = Array.from(
     { length: Math.min(5, loadedPageCount) },
@@ -313,7 +333,7 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
           </label>
 
           <div className="jobs-hero-note">
-            <span>✓</span> Student-friendly opportunities
+            <span>✓</span> Job Hunter-friendly opportunities
             <span>✓</span> Internships and entry-level roles
           </div>
         </section>
@@ -326,9 +346,21 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
               </span>
               <h2>Find your next opportunity.</h2>
               <p>Use the filters to find roles that fit your interests.</p>
+              {lastSuccessfulAt && (
+                <p>Last successful update: {new Date(lastSuccessfulAt).toLocaleString()}</p>
+              )}
             </div>
-
-            <button
+            <div className="jobs-refresh-actions">
+              {newJobIds.length > 0 && <span className="find-job-new">{newJobIds.length} new</span>}
+              <button
+                type="button"
+                className="saved-filter-button"
+                onClick={refreshJobs}
+                disabled={refreshing}
+              >
+                {refreshing ? "Refreshing..." : "Refresh Jobs"}
+              </button>
+              <button
               type="button"
               className={`saved-filter-button ${
                 showSavedOnly ? "saved-filter-active" : ""
@@ -344,7 +376,8 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
             >
               {showSavedOnly ? "♥ Viewing saved" : "♡ Saved jobs"}
               <span>({savedJobs.length})</span>
-            </button>
+              </button>
+            </div>
           </div>
 
           <div className="jobs-layout">
@@ -440,8 +473,8 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
             <div className="jobs-results">
               <div className="jobs-results-top">
                 <p>
-                  <strong>{filteredJobs.length}</strong>{" "}
-                  {hasMore ? "loaded matches" : filteredJobs.length === 1 ? "opportunity found" : "opportunities found"}
+                  <strong>{isPublicPreview ? Math.min(3, filteredJobs.length) : filteredJobs.length}</strong>{" "}
+                  {isPublicPreview ? "preview opportunities" : hasMore ? "loaded matches" : filteredJobs.length === 1 ? "opportunity found" : "opportunities found"}
                 </p>
                 <label className="jobs-sort">Sort by
                   <select value={sortBy} onChange={(event) => setSortBy(event.target.value)}><option value="newest">Newest</option><option value="relevance">Relevance</option></select>
@@ -460,12 +493,16 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
               ) : filteredJobs.length > 0 ? (
                 <>
                   <p className="jobs-results-range">
-                    Showing {firstResult}–{lastResult} of {filteredJobs.length} loaded {filteredJobs.length === 1 ? "job" : "jobs"}
-                    {hasMore ? " · more results may be available from the job sources" : ""}
+                    {isPublicPreview
+                      ? `Showing ${pageJobs.length} of ${filteredJobs.length} matching opportunities`
+                      : `Showing ${firstResult}–${lastResult} of ${filteredJobs.length} loaded ${filteredJobs.length === 1 ? "job" : "jobs"}${hasMore ? " · more results may be available from the job sources" : ""}`}
                   </p>
                   <div className="jobs-results-grid">
                   {pageJobs.map((job) => {
                     const isSaved = savedJobs.includes(job.id);
+                    const availability = getExternalAvailability(job);
+                    const statusLabel = job.kind === "external" ? getStatusLabel(availability) : (job.status === "closed" ? "Applications Closed" : "Employer Listing");
+                    const applicationDisabled = (job.kind === "external" || job.kind === "employer") && ["closed", "expired", "unavailable"].includes(availability) || job.status === "closed";
 
                     return (
                       <article className="find-job-card" key={job.id}>
@@ -497,6 +534,8 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
                           <span className="find-job-category">
                             {job.category}
                           </span>
+                          {newJobIds.includes(job.id) && <span className="find-job-new">New</span>}
+                          {job.kind === "external" && <span className={`find-job-status status-${availability}`}>{statusLabel}</span>}
                         </div>
 
                         <h3>{job.title}</h3>
@@ -529,14 +568,28 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
                           </button>
                         </div>
                         <div className="find-job-actions">
-                          {job.applicationUrl && <a className="find-job-details" href={job.applicationUrl} target="_blank" rel="noreferrer">Apply / original posting ↗</a>}
+                          {job.applicationUrl && !applicationDisabled && <a className="find-job-details" href={job.applicationUrl} target="_blank" rel="noreferrer">Apply / original posting ↗</a>}
+                          {applicationDisabled && <span className="find-job-unavailable">{availability === "closed" ? "Applications closed" : availability === "expired" ? "This listing has expired" : "Availability could not be verified"}</span>}
                           {job.sourceUrl && <a className="find-job-source" href={job.sourceUrl} target="_blank" rel="noreferrer">Source: {job.source} ↗</a>}
                         </div>
                       </article>
                     );
                   })}
                   </div>
-                  <nav className="jobs-pagination" aria-label="Job listing pages">
+                  {isPublicPreview && (
+                    <section className="jobs-public-preview" role="region" aria-label="Create an account to see all opportunities">
+                      <div>
+                        <span className="jobs-section-kicker">MORE OPPORTUNITIES AVAILABLE</span>
+                        <h3>Create an account or log in to see all opportunities.</h3>
+                        <p>Save jobs, track applications, and continue your job search.</p>
+                      </div>
+                      <div className="jobs-public-preview-actions">
+                        <button type="button" className="jobs-search-submit" onClick={() => onNavigate("register")}>Create account</button>
+                        <button type="button" className="saved-filter-button" onClick={() => onNavigate("login")}>Log in</button>
+                      </div>
+                    </section>
+                  )}
+                  {!isPublicPreview && <nav className="jobs-pagination" aria-label="Job listing pages">
                     <label className="jobs-page-size">Rows per page
                       <select value={pageSize} onChange={(event) => setPageSize(Number(event.target.value))}>
                         <option value={10}>10</option>
@@ -558,7 +611,7 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
                     <span className="jobs-page-indicator">
                       Page {currentPage}{totalPages ? ` of ${totalPages}` : " · more pages may be available"}
                     </span>
-                  </nav>
+                  </nav>}
                 </>
               ) : (
                 <div className="jobs-empty-state">
@@ -611,7 +664,7 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
             Career<span>Nest</span>
           </span>
         </a>
-        <p>Helping students take their next career step.</p>
+        <p>Helping job hunters take their next career step.</p>
         <span>© 2026 CareerNest. Built for your next chapter.</span>
         <button className="jobs-footer-admin" type="button" onClick={() => onNavigate("admin-login")}>Admin sign in</button>
       </footer>

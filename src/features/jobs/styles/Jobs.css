@@ -708,6 +708,38 @@
   font-size: 9px;
 }
 
+.find-job-new,
+.find-job-status,
+.find-job-unavailable {
+  display: inline-flex;
+  align-items: center;
+  border-radius: 999px;
+  font-size: 0.72rem;
+  font-weight: 800;
+  padding: 0.28rem 0.55rem;
+}
+.find-job-new { background: #dff2d7; color: #2f641c; }
+.find-job-status.status-active { background: #e4f3d9; color: #315d20; }
+.find-job-status.status-closed,
+.find-job-status.status-expired,
+.find-job-status.status-unavailable { background: #f1ead6; color: #725e31; }
+.find-job-unavailable { color: #725e31; background: #f6f0dd; }
+.jobs-refresh-actions { display: flex; align-items: center; gap: 0.65rem; }
+.jobs-public-preview {
+  margin-top: 1.25rem;
+  padding: 1.25rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.25rem;
+  border: 1px solid #d7e0bb;
+  border-radius: 18px;
+  background: #f7f8ed;
+}
+.jobs-public-preview h3 { margin: 0.35rem 0; color: #18372b; }
+.jobs-public-preview p { margin: 0; color: #5d6d62; }
+.jobs-public-preview-actions { display: flex; gap: 0.65rem; flex-shrink: 0; }
+
 .find-job-card-footer {
   display: flex;
   align-items: center;
