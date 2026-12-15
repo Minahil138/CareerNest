@@ -10,7 +10,7 @@ function Dashboard({ page, onNavigate }) {
   const { role, loading, logout, profile } = useAuth();
   if (loading) return <main className="portal-page"><div className="portal-empty">Checking account permissions…</div></main>;
   if (!role) return <main className="portal-page"><div className="portal-empty"><h1>Account access unavailable</h1><p>Your account is missing its role profile. Sign in again or contact an administrator.</p><button className="portal-primary-button" type="button" onClick={() => onNavigate("login")}>Go to login</button></div></main>;
-  if (role !== USER_ROLES.ADMIN && profile?.status !== "active") return <main className="portal-page"><div className="portal-empty"><h1>Account suspended</h1><p>This account cannot use CareerNest dashboards. Contact an administrator for help.</p><button className="portal-primary-button" type="button" onClick={() => logout().then(() => onNavigate("home"))}>Sign out</button></div></main>;
+  if (!profile || profile.status !== "active") return <main className="portal-page"><div className="portal-empty"><h1>Account suspended</h1><p>This account cannot use CareerNest dashboards. Contact an administrator for help.</p><button className="portal-primary-button" type="button" onClick={() => logout().then(() => onNavigate("home"))}>Sign out</button></div></main>;
   if (page === "student-dashboard" && role === USER_ROLES.STUDENT) return <StudentDashboard onNavigate={onNavigate} />;
   if (page === "employer-dashboard" && role === USER_ROLES.EMPLOYER) return <EmployerDashboard onNavigate={onNavigate} />;
   if (page === "admin-dashboard" && role === USER_ROLES.ADMIN) return <AdminDashboard onNavigate={onNavigate} />;

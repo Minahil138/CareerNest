@@ -1,15 +1,12 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { getRecords } from "../../../services/localData";
 import { useAuth } from "../../auth/hooks/useAuth";
 import { DashboardShell, PageMessage } from "../../../components/layout/DashboardShell";
 import { useJobs } from "../../jobs/hooks/useJobs";
-import {
-  getSavedJobsForUser,
-  removeSavedJobForUser,
-} from "../../jobs/services/savedJobs";
 import { getStoredFile, putStoredFile, removeStoredFile } from "../../../services/fileStorage";
 import CompanyLogo from "../../jobs/components/CompanyLogo";
 import { getExternalAvailability, getStatusLabel } from "../../jobs/services/jobStatus";
+import { studentApi } from "../../../services/careernestApi";
+import DashboardPagination from "../../../components/layout/DashboardPagination";
 
 const studentTabs = [
   ["overview", "Overview"],
@@ -21,11 +18,25 @@ const studentTabs = [
 function StudentDashboard({ onNavigate }) {
   const { user, profile, updateUserProfile, logout } = useAuth();
   const { jobs } = useJobs();
+  const userId = user?.uid;
   const [tab, setTab] = useState("overview");
-  const [savedJobs, setSavedJobs] = useState([]);
+  const [savedRecords, setSavedRecords] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [recentApplications, setRecentApplications] = useState([]);
+  const [savedPagination, setSavedPagination] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
+  const [applicationPagination, setApplicationPagination] = useState({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
+  const [savedPage, setSavedPage] = useState(1);
+  const [savedPageSize, setSavedPageSize] = useState(10);
+  const [applicationPage, setApplicationPage] = useState(1);
+  const [applicationPageSize, setApplicationPageSize] = useState(10);
+  const [applicationSearch, setApplicationSearch] = useState("");
+  const [applicationStatus, setApplicationStatus] = useState("");
   const [form, setForm] = useState({});
-  const [loading, setLoading] = useState(true);
+  const [savedLoading, setSavedLoading] = useState(true);
+  const [applicationsLoading, setApplicationsLoading] = useState(true);
+  const [savedOwnerId, setSavedOwnerId] = useState(null);
+  const [applicationsOwnerId, setApplicationsOwnerId] = useState(null);
+  const loading = !userId || savedOwnerId !== userId || applicationsOwnerId !== userId;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
@@ -33,22 +44,30 @@ function StudentDashboard({ onNavigate }) {
   const [resumeFile, setResumeFile] = useState(null);
   const [saveState, setSaveState] = useState("idle");
 
-  const refresh = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
-    setError("");
-    try {
-      const availableJobs = new Map(jobs.map((job) => [job.id, job]));
-      const saved = getSavedJobsForUser(user.uid)
-        .map((record) => availableJobs.get(record.jobId) || (record.jobSnapshot ? { ...record.jobSnapshot, isUnavailable: true } : null));
-      setSavedJobs(saved.filter(Boolean));
-      setApplications(getRecords("applications").filter((item) => item.studentId === user.uid));
-    } catch (loadError) {
-      setError(loadError.message || "Unable to load your dashboard data.");
-    } finally {
-      setLoading(false);
-    }
-  }, [user, jobs]);
+  const savedJobs = useMemo(() => {
+    const availableJobs = new Map(jobs.map((job) => [job.id, job]));
+    return savedRecords
+      .map((record) => availableJobs.get(record.job_snapshot?.id || record.job_id)
+        || (record.job_snapshot ? { ...record.job_snapshot, isUnavailable: true } : null))
+      .filter(Boolean);
+  }, [jobs, savedRecords]);
+
+  const mapApplication = useCallback((application) => ({
+    id: application.id,
+    jobId: application.job_snapshot?.id || application.job_id,
+    jobSnapshot: application.job_snapshot,
+    studentId: application.job_hunter_id,
+    employerId: application.employer_id,
+    jobTitle: application.job_title,
+    company: application.company,
+    studentName: application.student_name,
+    studentEmail: application.student_email,
+    resumeName: application.resume_name,
+    resumePath: application.resume_path,
+    status: application.status,
+    createdAt: application.created_at,
+    updatedAt: application.updated_at,
+  }), []);
 
   useEffect(() => {
     setForm({
@@ -58,8 +77,97 @@ function StudentDashboard({ onNavigate }) {
       skills: (profile?.skills || []).join(", "),
       interests: (profile?.interests || []).join(", "),
     });
-    refresh();
-  }, [profile, refresh]);
+  }, [profile]);
+
+  useEffect(() => {
+    setSavedRecords([]);
+    setApplications([]);
+    setRecentApplications([]);
+    setSavedPagination({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
+    setApplicationPagination({ page: 1, pageSize: 10, total: 0, totalPages: 0 });
+    setSavedPage(1);
+    setApplicationPage(1);
+    setSavedOwnerId(null);
+    setApplicationsOwnerId(null);
+    setError("");
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    const controller = new AbortController();
+    setSavedLoading(true);
+    const timer = window.setTimeout(() => {
+      studentApi.getSavedJobs({ page: savedPage, pageSize: savedPageSize }, { signal: controller.signal })
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          setSavedRecords(result.items || []);
+          setSavedPagination({
+            page: result.page,
+            pageSize: result.pageSize,
+            total: result.total,
+            totalPages: result.totalPages,
+          });
+        })
+        .catch((loadError) => {
+          if (!controller.signal.aborted && loadError.name !== "AbortError") {
+            setError(loadError.message || "Unable to load saved jobs.");
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setSavedLoading(false);
+            setSavedOwnerId(userId);
+          }
+        });
+    }, 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [userId, savedPage, savedPageSize]);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    const controller = new AbortController();
+    setApplicationsLoading(true);
+    const timer = window.setTimeout(() => {
+      studentApi.getApplications({
+        page: applicationPage,
+        pageSize: applicationPageSize,
+        search: applicationSearch,
+        status: applicationStatus,
+      }, { signal: controller.signal })
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          const mapped = (result.items || []).map(mapApplication);
+          setApplications(mapped);
+          setApplicationPagination({
+            page: result.page,
+            pageSize: result.pageSize,
+            total: result.total,
+            totalPages: result.totalPages,
+          });
+          if (applicationPage === 1 && !applicationSearch && !applicationStatus) {
+            setRecentApplications(mapped.slice(0, 3));
+          }
+        })
+        .catch((loadError) => {
+          if (!controller.signal.aborted && loadError.name !== "AbortError") {
+            setError(loadError.message || "Unable to load your applications.");
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setApplicationsLoading(false);
+            setApplicationsOwnerId(userId);
+          }
+        });
+    }, 250);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [userId, applicationPage, applicationPageSize, applicationSearch, applicationStatus, mapApplication]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -102,10 +210,17 @@ function StudentDashboard({ onNavigate }) {
     setError("");
     setMessage("");
     try {
-      await updateUserProfile({
+      const updatedProfile = await updateUserProfile({
         ...form,
         skills: form.skills.split(",").map((item) => item.trim()).filter(Boolean),
         interests: form.interests.split(",").map((item) => item.trim()).filter(Boolean),
+      });
+      setForm({
+        displayName: updatedProfile?.displayName || form.displayName,
+        phone: updatedProfile?.phone ?? form.phone,
+        education: updatedProfile?.education ?? form.education,
+        skills: (updatedProfile?.skills || []).join(", "),
+        interests: (updatedProfile?.interests || []).join(", "),
       });
       setMessage("Your profile has been updated.");
       setSaveState("saved");
@@ -202,8 +317,12 @@ function StudentDashboard({ onNavigate }) {
 
   async function removeSaved(jobId) {
     try {
-      removeSavedJobForUser(user.uid, jobId);
-      setSavedJobs((current) => current.filter((job) => job.id !== jobId));
+      await studentApi.removeSavedJob(jobId);
+      setSavedRecords((current) => current.filter((record) => (
+        (record.job_snapshot?.id || record.job_id) !== jobId
+      )));
+      setSavedPagination((current) => ({ ...current, total: Math.max(0, current.total - 1) }));
+      if (savedPage > 1 && savedRecords.length === 1) setSavedPage((current) => current - 1);
     } catch (removeError) {
       setError(removeError.message || "Unable to remove the saved job.");
     }
@@ -224,8 +343,8 @@ function StudentDashboard({ onNavigate }) {
             <>
               <div className="dashboard-stats">
                 <article className="portal-stat"><span>Profile completion</span><strong>{profilePercent}%</strong></article>
-                <article className="portal-stat"><span>Saved jobs</span><strong>{savedJobs.length}</strong></article>
-                <article className="portal-stat"><span>Applications tracked</span><strong>{applications.length}</strong></article>
+                <article className="portal-stat"><span>Saved jobs</span><strong>{savedPagination.total}</strong></article>
+                <article className="portal-stat"><span>Applications tracked</span><strong>{applicationPagination.total}</strong></article>
               </div>
               <section className="portal-section">
                 <div className="portal-section-heading"><div><span className="portal-kicker">FOR YOUR NEXT STEP</span><h2>Recommended opportunities</h2></div><button className="portal-text-button" type="button" onClick={() => onNavigate("jobs")}>Browse all →</button></div>
@@ -233,7 +352,7 @@ function StudentDashboard({ onNavigate }) {
               </section>
               <section className="portal-section">
                 <div className="portal-section-heading"><div><span className="portal-kicker">RECENT ACTIVITY</span><h2>Latest applications</h2></div><button className="portal-text-button" type="button" onClick={() => setTab("applications")}>View tracker →</button></div>
-                <ApplicationList applications={applications.slice(0, 3)} onNavigate={onNavigate} />
+                <ApplicationList applications={recentApplications} onNavigate={onNavigate} />
               </section>
             </>
           )}
@@ -265,8 +384,52 @@ function StudentDashboard({ onNavigate }) {
               <button className={`portal-primary-button save-state-${saveState}`} type="submit" disabled={busy}>{saveState === "saved" ? "✓ Saved!" : busy ? "Saving..." : "Save profile"}</button>
             </form>
           )}
-          {tab === "saved" && <section className="portal-section"><div className="portal-section-heading"><div><span className="portal-kicker">YOUR SHORTLIST</span><h2>Saved opportunities</h2></div></div><OpportunityList jobs={savedJobs} onDetails={(job) => onNavigate("job-details", job.id)} onRemove={removeSaved} empty="Saved opportunities will appear here." /></section>}
-          {tab === "applications" && <section className="portal-section"><div className="portal-section-heading"><div><span className="portal-kicker">KEEP YOUR MOMENTUM</span><h2>Application tracker</h2></div></div><ApplicationList applications={applications} onNavigate={onNavigate} /></section>}
+          {tab === "saved" && (
+            <section className="portal-section">
+              <div className="portal-section-heading"><div><span className="portal-kicker">YOUR SHORTLIST</span><h2>Saved opportunities</h2></div></div>
+              {savedLoading && <p className="portal-list-loading">Loading saved jobs…</p>}
+              <OpportunityList jobs={savedJobs} onDetails={(job) => onNavigate("job-details", job.id)} onRemove={removeSaved} empty="Saved opportunities will appear here." />
+              <DashboardPagination
+                {...savedPagination}
+                page={savedPage}
+                pageSize={savedPageSize}
+                onPage={setSavedPage}
+                onPageSizeChange={(pageSize) => { setSavedPage(1); setSavedPageSize(pageSize); }}
+                disabled={savedLoading}
+              />
+            </section>
+          )}
+          {tab === "applications" && (
+            <section className="portal-section">
+              <div className="portal-section-heading"><div><span className="portal-kicker">KEEP YOUR MOMENTUM</span><h2>Application tracker</h2></div></div>
+              <div className="portal-list-filters">
+                <label className="portal-field">Search applications
+                  <input value={applicationSearch} onChange={(event) => { setApplicationPage(1); setApplicationSearch(event.target.value); }} placeholder="Job title or company" />
+                </label>
+                <label className="portal-field">Status
+                  <select value={applicationStatus} onChange={(event) => { setApplicationPage(1); setApplicationStatus(event.target.value); }}>
+                    <option value="">All statuses</option>
+                    <option value="submitted">Applied</option>
+                    <option value="under_review">Under review</option>
+                    <option value="shortlisted">Shortlisted</option>
+                    <option value="interview">Interview</option>
+                    <option value="accepted">Accepted</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </label>
+              </div>
+              {applicationsLoading && <p className="portal-list-loading">Loading applications…</p>}
+              {!applicationsLoading && <ApplicationList applications={applications} onNavigate={onNavigate} />}
+              <DashboardPagination
+                {...applicationPagination}
+                page={applicationPage}
+                pageSize={applicationPageSize}
+                onPage={setApplicationPage}
+                onPageSizeChange={(pageSize) => { setApplicationPage(1); setApplicationPageSize(pageSize); }}
+                disabled={applicationsLoading}
+              />
+            </section>
+          )}
         </>
       )}
     </DashboardShell>
@@ -298,9 +461,12 @@ function OpportunityList({ jobs, onDetails, onRemove, empty }) {
 function ApplicationList({ applications, onNavigate }) {
   if (!applications.length) return <div className="portal-empty">When you apply on an employer's site, mark it as applied from the job details page to track it here.</div>;
   const statusLabels = {
+    submitted: "Applied",
     applied: "Applied",
+    under_review: "Under review",
     "under-review": "Under review",
     shortlisted: "Shortlisted",
+    interview: "Interview",
     rejected: "Rejected",
     accepted: "Accepted",
   };

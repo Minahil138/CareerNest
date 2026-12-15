@@ -48,7 +48,7 @@ export function addAdminActivity(entry) {
     id: `activity-${Date.now()}`,
     administrator: "Demo Administrator",
     createdAt: new Date().toISOString(),
-    isPersisted: true,
+    isPersisted: false,
     ...entry,
   };
   window.localStorage.setItem(ADMIN_ACTIVITY_KEY, JSON.stringify([record, ...activity].slice(0, 200)));

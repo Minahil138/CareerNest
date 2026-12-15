@@ -7,6 +7,7 @@ const pagePaths = {
   about: "about",
   login: "login",
   register: "register",
+  "password-recovery": "auth/recovery",
   "admin-login": "admin/login",
   "admin-dashboard": "admin/dashboard",
   "student-dashboard": "student/dashboard",
@@ -35,6 +36,7 @@ export function readRoute() {
   if (segments[0] === "jobs" && segments[1]) {
     return { page: "job-details", jobId: decodeURIComponent(segments[1]), search: "", location: "" };
   }
+  if (segments[0] === "auth" && segments[1] === "recovery") return { page: "password-recovery", jobId: null };
   if (segments[0] === USER_ROLES.ADMIN && segments[1] === "login") return { page: "admin-login", jobId: null };
   if (segments[0] === USER_ROLES.ADMIN && segments[1] === "dashboard") return { page: "admin-dashboard", jobId: null };
   if (segments[0] === USER_ROLES.STUDENT && segments[1] === "dashboard") return { page: "student-dashboard", jobId: null };

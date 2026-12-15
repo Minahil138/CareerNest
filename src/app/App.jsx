@@ -116,7 +116,8 @@ function CareerNestApp() {
   if (
     currentPage === "login" ||
     currentPage === "register" ||
-    currentPage === "admin-login"
+    currentPage === "admin-login" ||
+    currentPage === "password-recovery"
   ) {
     pageContent = <AuthPage page={currentPage} onNavigate={navigateTo} />;
   } else if (DASHBOARD_PAGES.includes(currentPage)) {

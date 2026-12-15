@@ -74,6 +74,47 @@ export function removeRecord(collection, id) {
   writeData(data);
 }
 
+function belongsToUser(record, fields, userId) {
+  return fields.some((field) => record[field] === userId);
+}
+
+export function removeAccountLocalData(userId) {
+  if (!userId) return;
+
+  const data = readData();
+  const ownedJobIds = new Set(
+    data.jobs
+      .filter((job) => belongsToUser(job, ["employerId", "employer_id"], userId))
+      .map((job) => job.id)
+  );
+  const belongsToOwnedJob = (record) => ownedJobIds.has(record.jobId || record.job_id);
+  const collections = {
+    users: (record) => record.id === userId,
+    companies: (record) => record.id === userId
+      || belongsToUser(record, ["ownerId", "owner_id"], userId),
+    jobs: (record) => belongsToUser(record, ["employerId", "employer_id"], userId),
+    applications: (record) => belongsToOwnedJob(record)
+      || belongsToUser(record, ["studentId", "jobHunterId", "job_hunter_id", "employerId", "employer_id"], userId),
+    savedJobs: (record) => belongsToOwnedJob(record)
+      || belongsToUser(record, ["userId", "jobHunterId", "job_hunter_id"], userId),
+    reports: (record) => belongsToOwnedJob(record)
+      || belongsToUser(record, ["reporterId", "reporter_id"], userId),
+  };
+
+  let changed = false;
+  for (const [collection, shouldRemove] of Object.entries(collections)) {
+    const records = data[collection] || [];
+    const filteredRecords = records.filter((record) => !shouldRemove(record));
+    if (filteredRecords.length !== records.length) {
+      data[collection] = filteredRecords;
+      changed = true;
+    }
+  }
+
+  if (changed) writeData(data);
+  if (getCurrentDemoUserId() === userId) setCurrentDemoUserId(null);
+}
+
 export function getCurrentDemoUserId() {
   return window.localStorage.getItem(sessionKey);
 }

@@ -9,8 +9,9 @@ export function PageMessage({ children, error = false }) {
 }
 
 export function DashboardShell({ title, role, tabs, activeTab, onTab, onNavigate, onLogout, children, variant = "", sidebarLabel = "" }) {
-  const { user, profile, deleteDemoAccount } = useAuth();
+  const { user, profile, deleteAccount } = useAuth();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [deletingAccount, setDeletingAccount] = useState(false);
   const [storedImageUrl, setStoredImageUrl] = useState("");
   const [companyName, setCompanyName] = useState("");
   const menuRef = useRef(null);
@@ -65,17 +66,24 @@ export function DashboardShell({ title, role, tabs, activeTab, onTab, onNavigate
     onTab(tabId);
   }
 
-  async function deleteAccount() {
+  async function handleDeleteAccount() {
     setMenuOpen(false);
     const confirmed = window.confirm(
-      "Delete this local demo account? This will remove the account, profile, saved jobs, applications, associated jobs or company data, and uploaded files. It does not delete other users."
+      "Permanently delete your CareerNest account and its linked records? This cannot be undone."
     );
-    if (!confirmed) return;
+    if (!confirmed || deletingAccount) return;
+
+    setDeletingAccount(true);
     try {
-      await deleteDemoAccount();
+      const result = await deleteAccount();
+      if (!result.localCleanupComplete) {
+        window.alert("Your account was deleted, but some browser-local files or session data could not be cleared. Clear this site's browser data before sharing this device.");
+      }
       onNavigate("home");
     } catch (error) {
-      window.alert(error.message || "Unable to delete this local account.");
+      window.alert(error.message || "Unable to delete your account.");
+    } finally {
+      setDeletingAccount(false);
     }
   }
 
@@ -122,7 +130,7 @@ export function DashboardShell({ title, role, tabs, activeTab, onTab, onNavigate
                 <div><strong>{role === "Employer" ? companyName : profile?.displayName || role}</strong><small>{profile?.email || ""}</small></div>
               </div>
               {role === "Job Hunter" ? studentMenu : role === "Employer" ? employerMenu : null}
-              {role !== "Admin" && <button className="portal-profile-danger" type="button" onClick={deleteAccount}><span>Delete Account</span></button>}
+              {role !== "Admin" && <button className="portal-profile-danger" type="button" onClick={handleDeleteAccount} disabled={deletingAccount}><span>{deletingAccount ? "Deleting Account…" : "Delete Account"}</span></button>}
               <button type="button" onClick={() => Promise.resolve(onLogout()).then(() => onNavigate("home"))}><span>Logout</span></button>
             </div>
           </div>
@@ -167,7 +175,7 @@ export function DashboardShell({ title, role, tabs, activeTab, onTab, onNavigate
             </button>
           ))}
         </nav>
-        <p className="portal-alert" role="note">Front-end demo only. Changes are saved in this browser and are not shared with a service or other users.</p>
+        <p className="portal-alert" role="note">Some dashboard records are still browser-local while database integration is completed in later setup stages.</p>
         {children}
       </section>
       )}

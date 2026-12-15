@@ -1,27 +1,23 @@
 import { useEffect, useState } from "react";
 import { useAuth } from "../../auth/hooks/useAuth";
-import { getRecord, saveRecord } from "../../../services/localData";
+import { saveRecord } from "../../../services/localData";
 import { USER_ROLES } from "../../../constants/roles";
 import { useJobs } from "../hooks/useJobs";
-import {
-  isJobSavedForUser,
-  getSavedJobForUser,
-  removeSavedJobForUser,
-  saveJobForUser,
-} from "../services/savedJobs";
+import { studentApi } from "../../../services/careernestApi";
 import "../../../styles/portal.css";
 import CompanyLogo from "../components/CompanyLogo";
 import { getExternalAvailability, getStatusLabel } from "../services/jobStatus";
 
 function JobDetails({ jobId, onNavigate }) {
   const { jobs, loading, error } = useJobs();
-  const { user, role, profile } = useAuth();
+  const { user, role } = useAuth();
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
   const [saving, setSaving] = useState(false);
   const [alreadyTracking, setAlreadyTracking] = useState(false);
   const [alreadySaved, setAlreadySaved] = useState(false);
   const [savedSnapshot, setSavedSnapshot] = useState(null);
+  const [trackedSnapshot, setTrackedSnapshot] = useState(null);
   const activeJob = jobs.find((item) => item.id === jobId);
 
   useEffect(() => {
@@ -29,28 +25,42 @@ function JobDetails({ jobId, onNavigate }) {
       setSavedSnapshot(null);
       return;
     }
-    try {
-      setSavedSnapshot(getSavedJobForUser(user.uid, jobId)?.jobSnapshot || null);
-    } catch (loadError) {
+    studentApi.getSavedJobs().then((records) => {
+      const record = records.find((item) => item.job_id === jobId || item.job_snapshot?.id === jobId);
+      setSavedSnapshot(record?.job_snapshot ? {
+        ...record.job_snapshot,
+        id: record.job_snapshot.id || record.job_id,
+        companyLogoUrl: record.job_snapshot.companyLogoUrl,
+      } : null);
+    }).catch((loadError) => {
       setActionError(loadError.message || "Unable to load the saved job details.");
-    }
+    });
   }, [user, role, jobId]);
 
-  const job = activeJob || (savedSnapshot ? { ...savedSnapshot, isUnavailable: true } : null);
+  const job = activeJob
+    || (savedSnapshot ? { ...savedSnapshot, isUnavailable: true } : null)
+    || (trackedSnapshot ? { ...trackedSnapshot, isUnavailable: true } : null);
 
   useEffect(() => {
     if (!user || role !== USER_ROLES.STUDENT || !jobId) {
       setAlreadyTracking(false);
       setAlreadySaved(false);
+      setTrackedSnapshot(null);
       return undefined;
     }
-    try {
-      setAlreadyTracking(Boolean(getRecord("applications", `${jobId}_${user.uid}`)));
-      setAlreadySaved(isJobSavedForUser(user.uid, jobId));
+    Promise.all([
+      studentApi.getSavedJobs(),
+      studentApi.getApplications(),
+    ]).then(([savedRecords, applicationRecords]) => {
+      const savedRecord = savedRecords.find((item) => item.job_id === jobId || item.job_snapshot?.id === jobId);
+      const applicationRecord = applicationRecords.find((item) => item.job_id === jobId || item.job_snapshot?.id === jobId);
+      setAlreadyTracking(Boolean(applicationRecord));
+      setAlreadySaved(Boolean(savedRecord));
+      setTrackedSnapshot(applicationRecord?.job_snapshot || null);
       setActionError("");
-    } catch (loadError) {
+    }).catch((loadError) => {
       setActionError(loadError.message || "Unable to load your local opportunity status.");
-    }
+    });
     return undefined;
   }, [user, role, jobId]);
 
@@ -64,11 +74,11 @@ function JobDetails({ jobId, onNavigate }) {
     setSaving(true);
     try {
       if (alreadySaved) {
-        removeSavedJobForUser(user.uid, job.id);
+        await studentApi.removeSavedJob(job.id);
         setAlreadySaved(false);
         setNotice("Removed from your saved opportunities.");
       } else {
-        saveJobForUser(user.uid, job);
+        await studentApi.saveJob(job);
         setAlreadySaved(true);
         setNotice("Saved to your job hunter dashboard.");
       }
@@ -91,28 +101,9 @@ function JobDetails({ jobId, onNavigate }) {
 
     setSaving(true);
     try {
-      const applicationId = `${job.id}_${user.uid}`;
-      const existing = getRecord("applications", applicationId);
-      if (existing) {
-        setAlreadyTracking(true);
-        setNotice("This application is already in your tracker.");
-        return;
-      }
-
-      saveRecord("applications", applicationId, {
-        jobId: job.id,
-        studentId: user.uid,
-        employerId: job.employerId ?? null,
-        jobTitle: job.title,
-        company: job.company,
-        studentName: profile?.displayName || user.displayName || "",
-        studentEmail: user.email || "",
-        resumeName: profile?.resumeName || "",
-        status: "applied",
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-      });
+      const application = await studentApi.createApplication(job);
       setAlreadyTracking(true);
+      setTrackedSnapshot(application.job_snapshot || null);
       setNotice("Application added to your tracker.");
     } catch (trackError) {
       setActionError(trackError.message || "Unable to track this application.");

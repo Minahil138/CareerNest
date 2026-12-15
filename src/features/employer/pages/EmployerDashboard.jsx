@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useState } from "react";
-import { getRecord, getRecords, removeRecord, saveRecord } from "../../../services/localData";
+import { useEffect, useState } from "react";
+import { getRecords, removeRecord, saveRecord } from "../../../services/localData";
 import { useAuth } from "../../auth/hooks/useAuth";
 import { isCurrentJob } from "../../jobs/hooks/useJobs";
 import { DashboardShell, PageMessage } from "../../../components/layout/DashboardShell";
 import { DEFAULT_JOB_CATEGORIES } from "../../../constants/jobCategories";
 import { getStoredFile, putStoredFile, removeStoredFile } from "../../../services/fileStorage";
+import { employerApi } from "../../../services/careernestApi";
+import DashboardPagination from "../../../components/layout/DashboardPagination";
 
 const employerTabs = [
   ["overview", "Overview"],
@@ -13,40 +15,209 @@ const employerTabs = [
   ["applicants", "Applicants"],
 ];
 
+function mapEmployerJob(job) {
+  return {
+    id: job.id,
+    employerId: job.employer_id,
+    title: job.title,
+    company: job.company,
+    description: job.description,
+    responsibilities: job.responsibilities || [],
+    requirements: job.requirements || [],
+    qualifications: job.qualifications || [],
+    skills: job.skills || [],
+    location: job.location,
+    type: job.type,
+    category: job.category,
+    salary: job.salary,
+    applicationUrl: job.application_url,
+    sourceUrl: job.source_url,
+    deadline: job.deadline,
+    status: job.status,
+    applicationCount: job.applications?.[0]?.count || 0,
+    createdAt: job.created_at,
+    updatedAt: job.updated_at,
+  };
+}
+
+function mapEmployerApplication(application) {
+  return {
+    id: application.id,
+    jobId: application.job_id,
+    employerId: application.employer_id,
+    studentId: application.job_hunter_id,
+    jobTitle: application.job_title,
+    company: application.company,
+    studentName: application.student_name,
+    studentEmail: application.student_email,
+    resumeName: application.resume_name,
+    status: application.status,
+    createdAt: application.created_at,
+  };
+}
+
 function EmployerDashboard({ onNavigate }) {
   const { user, profile, logout } = useAuth();
+  const userId = user?.uid;
   const [tab, setTab] = useState("overview");
   const [company, setCompany] = useState({});
   const [categoryOptions, setCategoryOptions] = useState([]);
   const [jobs, setJobs] = useState([]);
   const [applications, setApplications] = useState([]);
+  const [jobsPage, setJobsPage] = useState(1);
+  const [jobsPageSize, setJobsPageSize] = useState(10);
+  const [jobsTotal, setJobsTotal] = useState(0);
+  const [jobsTotalPages, setJobsTotalPages] = useState(0);
+  const [jobSearch, setJobSearch] = useState("");
+  const [jobStatus, setJobStatus] = useState("");
+  const [jobsReloadKey, setJobsReloadKey] = useState(0);
+  const [jobStatusCounts, setJobStatusCounts] = useState({ approved: 0, pending: 0 });
+  const [applicationsPage, setApplicationsPage] = useState(1);
+  const [applicationsPageSize, setApplicationsPageSize] = useState(10);
+  const [applicationsTotal, setApplicationsTotal] = useState(0);
+  const [allApplicationsTotal, setAllApplicationsTotal] = useState(0);
+  const [applicationsTotalPages, setApplicationsTotalPages] = useState(0);
+  const [applicantSearch, setApplicantSearch] = useState("");
+  const [applicantStatus, setApplicantStatus] = useState("");
   const [editingJob, setEditingJob] = useState(null);
   const [jobForm, setJobForm] = useState({});
-  const [loading, setLoading] = useState(true);
+  const [companyOwnerId, setCompanyOwnerId] = useState(null);
+  const [jobsOwnerId, setJobsOwnerId] = useState(null);
+  const [applicationsOwnerId, setApplicationsOwnerId] = useState(null);
+  const [jobsLoading, setJobsLoading] = useState(true);
+  const [applicationsLoading, setApplicationsLoading] = useState(true);
+  const loading = !userId || companyOwnerId !== userId || jobsOwnerId !== userId || applicationsOwnerId !== userId;
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [logoUrl, setLogoUrl] = useState("");
 
-  const refresh = useCallback(async () => {
-    if (!user) return;
-    setLoading(true);
+  useEffect(() => {
+    setCompany({});
+    setJobs([]);
+    setApplications([]);
+    setJobsPage(1);
+    setApplicationsPage(1);
+    setJobsTotal(0);
+    setApplicationsTotal(0);
+    setAllApplicationsTotal(0);
+    setJobsTotalPages(0);
+    setApplicationsTotalPages(0);
+    setJobStatusCounts({ approved: 0, pending: 0 });
+    setCompanyOwnerId(null);
+    setJobsOwnerId(null);
+    setApplicationsOwnerId(null);
+    setEditingJob(null);
+    setJobForm({});
     setError("");
-    try {
-      setCompany(getRecord("companies", user.uid) || {});
-      setJobs(getRecords("jobs").filter((item) => item.employerId === user.uid));
-      setApplications(getRecords("applications").filter((item) => item.employerId === user.uid));
-      setCategoryOptions(getRecords("categories").map((item) => item.name).filter(Boolean));
-    } catch (loadError) {
-      setError(loadError.message || "Unable to load your employer workspace.");
-    } finally {
-      setLoading(false);
-    }
-  }, [user]);
+    setMessage("");
+  }, [userId]);
 
   useEffect(() => {
-    refresh();
-  }, [refresh]);
+    if (!userId) return undefined;
+    const controller = new AbortController();
+    employerApi.getCompany({ signal: controller.signal })
+      .then((companyData) => {
+        if (controller.signal.aborted) return;
+        setCompany(companyData ? {
+          id: companyData.id,
+          name: companyData.name,
+          description: companyData.description,
+          industry: companyData.industry,
+          website: companyData.website,
+          location: companyData.location,
+          contactEmail: companyData.contactEmail,
+          isPublic: companyData.isPublic,
+          logoFileName: companyData.logoFileName,
+          logoStoragePath: companyData.logoStoragePath,
+          verificationStatus: companyData.verificationStatus,
+          status: companyData.accountStatus,
+          ownerId: companyData.ownerId,
+        } : {});
+      })
+      .catch((loadError) => {
+        if (!controller.signal.aborted && loadError.name !== "AbortError") {
+          setError(loadError.message || "Unable to load company profile.");
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCompanyOwnerId(userId);
+      });
+    setCategoryOptions(getRecords("categories").map((item) => item.name).filter(Boolean));
+    return () => controller.abort();
+  }, [userId]);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    const controller = new AbortController();
+    setJobsLoading(true);
+    const timer = window.setTimeout(() => {
+      employerApi.getJobs({
+        page: jobsPage,
+        pageSize: jobsPageSize,
+        search: jobSearch,
+        status: jobStatus,
+      }, { signal: controller.signal })
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          setJobs((result.items || []).map(mapEmployerJob));
+          setJobsTotal(result.total);
+          setJobsTotalPages(result.totalPages);
+          setJobStatusCounts(result.statusCounts || { approved: 0, pending: 0 });
+        })
+        .catch((loadError) => {
+          if (!controller.signal.aborted && loadError.name !== "AbortError") {
+            setError(loadError.message || "Unable to load your job listings.");
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setJobsLoading(false);
+            setJobsOwnerId(userId);
+          }
+        });
+    }, jobSearch ? 250 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [userId, jobsPage, jobsPageSize, jobSearch, jobStatus, jobsReloadKey]);
+
+  useEffect(() => {
+    if (!userId) return undefined;
+    const controller = new AbortController();
+    setApplicationsLoading(true);
+    const timer = window.setTimeout(() => {
+      employerApi.getApplicantsPage({
+        page: applicationsPage,
+        pageSize: applicationsPageSize,
+        search: applicantSearch,
+        status: applicantStatus,
+      }, { signal: controller.signal })
+        .then((result) => {
+          if (controller.signal.aborted) return;
+          setApplications((result.items || []).map(mapEmployerApplication));
+          setApplicationsTotal(result.total);
+          setAllApplicationsTotal(result.allTotal);
+          setApplicationsTotalPages(result.totalPages);
+        })
+        .catch((loadError) => {
+          if (!controller.signal.aborted && loadError.name !== "AbortError") {
+            setError(loadError.message || "Unable to load applicants.");
+          }
+        })
+        .finally(() => {
+          if (!controller.signal.aborted) {
+            setApplicationsLoading(false);
+            setApplicationsOwnerId(userId);
+          }
+        });
+    }, applicantSearch ? 250 : 0);
+    return () => {
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [userId, applicationsPage, applicationsPageSize, applicantSearch, applicantStatus]);
 
   useEffect(() => {
     if (!user) return undefined;
@@ -76,15 +247,16 @@ function EmployerDashboard({ onNavigate }) {
     setError("");
     setMessage("");
     try {
-      saveRecord("companies", user.uid, {
-        ...company,
-        ownerId: user.uid,
+      await employerApi.updateCompany({
+        name: company.name,
+        description: company.description || null,
+        industry: company.industry || null,
+        website: company.website || null,
+        location: company.location || null,
         contactEmail: company.contactEmail || user.email,
         isPublic: true,
-        updatedAt: new Date().toISOString(),
-      }, { merge: true });
+      });
       setMessage("Company profile updated.");
-      await refresh();
     } catch (saveError) {
       setError(saveError.message || "Unable to save company profile.");
     } finally {
@@ -213,11 +385,6 @@ function EmployerDashboard({ onNavigate }) {
       : salaryType;
     const payload = {
       title: jobForm.title.trim(),
-      company: company.name.trim(),
-      companyInitial: company.name.trim().charAt(0).toUpperCase(),
-      companyDescription: company.description || "",
-      companyWebsite: company.website || "",
-      companyLogoUrl: company.logoUrl || "",
       description: jobForm.description.trim(),
       responsibilities: jobForm.responsibilities.split("\n").map((item) => item.trim()).filter(Boolean),
       requirements: jobForm.requirements.split("\n").map((item) => item.trim()).filter(Boolean),
@@ -226,30 +393,44 @@ function EmployerDashboard({ onNavigate }) {
       location: jobForm.location.trim(),
       type: jobForm.type,
       category,
-      categorySelection: jobForm.category,
-      salaryType,
-      currency: jobForm.currency,
-      salaryAmount: needsAmount ? jobForm.salaryAmount.trim() : "",
       salary,
       deadline: jobForm.deadline || null,
       applicationUrl: jobForm.applicationUrl.trim(),
       sourceUrl: company.website || jobForm.applicationUrl.trim(),
-      kind: "employer",
-      employerId: user.uid,
-      status: "pending",
-      updatedAt: new Date().toISOString(),
     };
     try {
       if (editingJob) {
-        saveRecord("jobs", editingJob, payload, { merge: true });
+        const updatedJob = await employerApi.updateJob(editingJob, {
+          title: payload.title,
+          description: payload.description,
+          responsibilities: payload.responsibilities,
+          requirements: payload.requirements,
+          qualifications: payload.qualifications,
+          skills: payload.skills,
+          location: payload.location,
+          employmentType: payload.type,
+          category: payload.category,
+          salary: payload.salary,
+          applicationUrl: payload.applicationUrl,
+          sourceUrl: payload.sourceUrl,
+          deadline: payload.deadline,
+        });
+        if (!updatedJob?.id) throw new Error("The updated listing was not returned by the server.");
+        setJobs((current) => current.map((job) => job.id === updatedJob.id ? mapEmployerJob(updatedJob) : job));
+        setApplications((current) => current.map((application) => application.jobId === updatedJob.id
+          ? { ...application, jobTitle: updatedJob.title, company: updatedJob.company }
+          : application));
+        setJobsReloadKey((current) => current + 1);
         setMessage("Listing updated and sent to the administrator for review.");
       } else {
-        const jobId = `job-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
-        saveRecord("jobs", jobId, { ...payload, createdAt: new Date().toISOString() });
+        const createdJob = await employerApi.createJob(payload);
+        if (!createdJob?.id) throw new Error("The new listing was not returned by the server.");
+        setJobs((current) => [mapEmployerJob(createdJob), ...current]);
+        setJobsReloadKey((current) => current + 1);
         setMessage("Listing submitted. It will appear publicly after administrator approval.");
       }
       setEditingJob(null);
-      await refresh();
+      setJobForm({});
     } catch (saveError) {
       setError(saveError.message || "Unable to save this listing.");
     } finally {
@@ -264,7 +445,7 @@ function EmployerDashboard({ onNavigate }) {
         status: "closed",
         updatedAt: new Date().toISOString(),
       }, { merge: true });
-      await refresh();
+      setJobs((current) => current.map((item) => item.id === job.id ? { ...item, status: "closed" } : item));
       setMessage("Listing closed. Saved applicants will see the updated status.");
     } catch (closeError) {
       setError(closeError.message || "Unable to close this listing.");
@@ -294,12 +475,9 @@ function EmployerDashboard({ onNavigate }) {
     }
   }
 
-  const approvedCount = jobs.filter((job) => job.status === "approved" && isCurrentJob(job)).length;
-  const pendingCount = jobs.filter((job) => job.status === "pending").length;
-  const jobsWithApplicants = jobs.map((job) => ({
-    ...job,
-    applicationCount: applications.filter((application) => application.jobId === job.id).length,
-  }));
+  const approvedCount = jobStatusCounts.approved;
+  const pendingCount = jobStatusCounts.pending;
+  const jobsWithApplicants = jobs;
 
   return (
     <DashboardShell title={`Welcome, ${profile?.displayName || "Employer"}`} role="Employer" tabs={employerTabs} activeTab={tab} onTab={setTab} onNavigate={onNavigate} onLogout={logout}>
@@ -312,10 +490,12 @@ function EmployerDashboard({ onNavigate }) {
               <div className="dashboard-stats">
                 <article className="portal-stat"><span>Published listings</span><strong>{approvedCount}</strong></article>
                 <article className="portal-stat"><span>Pending approval</span><strong>{pendingCount}</strong></article>
-                <article className="portal-stat"><span>Total applicants</span><strong>{applications.length}</strong></article>
+                <article className="portal-stat"><span>Total applicants</span><strong>{allApplicationsTotal}</strong></article>
               </div>
               <div className="portal-section-heading"><div><span className="portal-kicker">EMPLOYER TOOLS</span><h2>Manage your opportunities</h2></div><button className="portal-primary-button" type="button" onClick={startNewJob}>＋ Create a listing</button></div>
+              {jobsLoading && <p className="portal-list-loading">Loading listings…</p>}
               <JobManagementList jobs={jobsWithApplicants} onEdit={startEditJob} onClose={closeJob} onRemove={removeJob} />
+              <DashboardPagination page={jobsPage} pageSize={jobsPageSize} total={jobsTotal} totalPages={jobsTotalPages} onPage={setJobsPage} onPageSizeChange={(pageSize) => { setJobsPage(1); setJobsPageSize(pageSize); }} disabled={jobsLoading} />
             </>
           )}
           {tab === "company" && (
@@ -342,6 +522,21 @@ function EmployerDashboard({ onNavigate }) {
           {tab === "jobs" && (
             <>
               <div className="portal-section-heading"><div><span className="portal-kicker">JOB MANAGEMENT</span><h2>{editingJob ? "Edit listing" : "Your listings"}</h2></div><button className="portal-primary-button" type="button" onClick={startNewJob}>＋ Create a listing</button></div>
+              <div className="portal-list-filters">
+                <label className="portal-field">Search listings
+                  <input value={jobSearch} onChange={(event) => { setJobsPage(1); setJobSearch(event.target.value); }} placeholder="Title, company, or location" />
+                </label>
+                <label className="portal-field">Status
+                  <select value={jobStatus} onChange={(event) => { setJobsPage(1); setJobStatus(event.target.value); }}>
+                    <option value="">All statuses</option>
+                    <option value="pending">Pending</option>
+                    <option value="approved">Approved</option>
+                    <option value="rejected">Rejected</option>
+                    <option value="closed">Closed</option>
+                    <option value="expired">Expired</option>
+                  </select>
+                </label>
+              </div>
               {jobForm.title !== undefined && (
                 <form className="portal-card portal-form" onSubmit={saveJob}>
                   <label className="portal-field">Job title<input required minLength="3" maxLength="140" value={jobForm.title} onChange={(event) => setJobForm({ ...jobForm, title: event.target.value })} /></label>
@@ -368,24 +563,44 @@ function EmployerDashboard({ onNavigate }) {
                   <div className="portal-form-actions"><button className="portal-primary-button" disabled={busy}>{busy ? "Saving..." : editingJob ? "Save and resubmit for review" : "Submit for approval"}</button><button className="portal-secondary-button" type="button" onClick={() => { setEditingJob(null); setJobForm({}); }}>Cancel</button></div>
                 </form>
               )}
+              {jobsLoading && <p className="portal-list-loading">Loading listings…</p>}
               <JobManagementList jobs={jobsWithApplicants} onEdit={startEditJob} onClose={closeJob} onRemove={removeJob} />
+              <DashboardPagination page={jobsPage} pageSize={jobsPageSize} total={jobsTotal} totalPages={jobsTotalPages} onPage={setJobsPage} onPageSizeChange={(pageSize) => { setJobsPage(1); setJobsPageSize(pageSize); }} disabled={jobsLoading} />
             </>
           )}
           {tab === "applicants" && (
             <section className="portal-section">
               <div className="portal-section-heading"><div><span className="portal-kicker">APPLICATIONS</span><h2>Review applicants</h2></div></div>
-              {!applications.length ? <div className="portal-empty">Applicants will appear when job hunters apply to your approved listings.</div> : (
+              <div className="portal-list-filters">
+                <label className="portal-field">Search applicants
+                  <input value={applicantSearch} onChange={(event) => { setApplicationsPage(1); setApplicantSearch(event.target.value); }} placeholder="Name, email, or job title" />
+                </label>
+                <label className="portal-field">Status
+                  <select value={applicantStatus} onChange={(event) => { setApplicationsPage(1); setApplicantStatus(event.target.value); }}>
+                    <option value="">All statuses</option>
+                    <option value="submitted">Applied</option>
+                    <option value="under_review">Under review</option>
+                    <option value="shortlisted">Shortlisted</option>
+                    <option value="interview">Interview</option>
+                    <option value="accepted">Accepted</option>
+                    <option value="rejected">Rejected</option>
+                  </select>
+                </label>
+              </div>
+              {applicationsLoading && <p className="portal-list-loading">Loading applicants…</p>}
+              {!applications.length && !applicationsLoading ? <div className="portal-empty">Applicants will appear when job hunters apply to your approved listings.</div> : (
                 <div className="portal-record-list">
                   {applications.map((application) => (
                     <article className="portal-record applicant-record" key={application.id}>
                       <span className="portal-company-mark">{application.studentName?.charAt(0) || "J"}</span>
                       <div className="portal-record-copy"><strong>{application.studentName || "Job hunter applicant"}</strong><span>{application.jobTitle} · {application.company}</span><small>{application.studentEmail}</small></div>
                       {application.resumeName && <small>Resume selected by applicant: {application.resumeName}. File sharing is unavailable in this demo.</small>}
-                      <label className="portal-field compact-field">Status<select value={application.status} onChange={(event) => changeApplicationStatus(application, event.target.value)}><option value="applied">Applied</option><option value="under-review">Under review</option><option value="shortlisted">Shortlisted</option><option value="rejected">Rejected</option><option value="accepted">Accepted</option></select></label>
+                      <label className="portal-field compact-field">Status<select value={application.status} onChange={(event) => changeApplicationStatus(application, event.target.value)}><option value="submitted">Applied</option><option value="under_review">Under review</option><option value="shortlisted">Shortlisted</option><option value="interview">Interview</option><option value="rejected">Rejected</option><option value="accepted">Accepted</option></select></label>
                     </article>
                   ))}
                 </div>
               )}
+              <DashboardPagination page={applicationsPage} pageSize={applicationsPageSize} total={applicationsTotal} totalPages={applicationsTotalPages} onPage={setApplicationsPage} onPageSizeChange={(pageSize) => { setApplicationsPage(1); setApplicationsPageSize(pageSize); }} disabled={applicationsLoading} />
             </section>
           )}
         </>

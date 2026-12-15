@@ -2,10 +2,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAuth } from "../../auth/hooks/useAuth";
 import { USER_ROLES } from "../../../constants/roles";
-import { getSavedJobsForUser, removeSavedJobForUser, saveJobForUser } from "../services/savedJobs";
 import { useJobs } from "../hooks/useJobs";
 import CompanyLogo from "../components/CompanyLogo";
 import { getExternalAvailability, getStatusLabel } from "../services/jobStatus";
+import { studentApi } from "../../../services/careernestApi";
 import "../styles/Jobs.css";
 
 function matchesJob(job, filters) {
@@ -64,6 +64,7 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
   const [currentPage, setCurrentPage] = useState(1);
   const [pageSize, setPageSize] = useState(10);
   const [savedJobs, setSavedJobs] = useState([]);
+  const [savedJobRecordIds, setSavedJobRecordIds] = useState({});
   const [showSavedOnly, setShowSavedOnly] = useState(false);
   const [saveError, setSaveError] = useState("");
   const currentPageRef = useRef(currentPage);
@@ -82,14 +83,19 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
   useEffect(() => {
     if (!user || role !== USER_ROLES.STUDENT) {
       setSavedJobs([]);
+      setSavedJobRecordIds({});
       return undefined;
     }
-    try {
-      setSavedJobs(getSavedJobsForUser(user.uid).map((savedJob) => savedJob.jobId));
+    studentApi.getSavedJobs().then((records) => {
+      setSavedJobs(records.map((savedJob) => savedJob.job_snapshot?.id || savedJob.job_id));
+      setSavedJobRecordIds(Object.fromEntries(records.map((savedJob) => [
+        savedJob.job_snapshot?.id || savedJob.job_id,
+        savedJob.job_id,
+      ])));
       setSaveError("");
-    } catch (error) {
+    }).catch((error) => {
       setSaveError(error.message || "Unable to load saved opportunities.");
-    }
+    });
     return undefined;
   }, [user, role]);
 
@@ -181,13 +187,20 @@ function Jobs({ onNavigate, initialSearch = "", initialLocation = "" }) {
     setSaveError("");
     try {
       if (savedJobs.includes(jobId)) {
-        removeSavedJobForUser(user.uid, jobId);
+        const recordId = savedJobRecordIds[jobId] || jobId;
+        await studentApi.removeSavedJob(recordId);
         setSavedJobs((current) => current.filter((id) => id !== jobId));
+        setSavedJobRecordIds((current) => {
+          const next = { ...current };
+          delete next[jobId];
+          return next;
+        });
       } else {
         const job = jobs.find((item) => item.id === jobId);
         if (!job) throw new Error("This listing is no longer available.");
-        saveJobForUser(user.uid, job);
+        const savedRecord = await studentApi.saveJob(job);
         setSavedJobs((current) => [...current, jobId]);
+        setSavedJobRecordIds((current) => ({ ...current, [jobId]: savedRecord.job_id }));
       }
     } catch (saveErrorValue) {
       setSaveError(saveErrorValue.message || "Unable to update saved opportunities.");

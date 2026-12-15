@@ -36,4 +36,10 @@ export default [
       globals: globals.node,
     },
   },
+  {
+    files: ['backend/**/*.js'],
+    languageOptions: {
+      globals: globals.node,
+    },
+  },
 ]
