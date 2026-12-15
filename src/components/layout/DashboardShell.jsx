@@ -175,7 +175,6 @@ export function DashboardShell({ title, role, tabs, activeTab, onTab, onNavigate
             </button>
           ))}
         </nav>
-        <p className="portal-alert" role="note">Some dashboard records are still browser-local while database integration is completed in later setup stages.</p>
         {children}
       </section>
       )}
