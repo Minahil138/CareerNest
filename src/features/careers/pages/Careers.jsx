@@ -1,83 +1,7 @@
 
 import { useState } from "react";
+import { careerCategories, careers } from "../../../data/careers";
 import "../styles/Careers.css";
-
-const careers = [
-  {
-    id: 1,
-    title: "Software Development",
-    category: "Technology",
-    icon: "{" + " }",
-    color: "lavender",
-    description:
-      "Build websites, mobile applications, and software that solve real-world problems.",
-    skills: ["Python", "JavaScript", "Git"],
-    roles: ["Frontend Developer", "Backend Developer", "Software Engineer"],
-    level: "Beginner friendly",
-  },
-  {
-    id: 2,
-    title: "UI/UX Design",
-    category: "Design",
-    icon: "✳",
-    color: "peach",
-    description:
-      "Create intuitive digital experiences by combining creativity, research, and design.",
-    skills: ["Figma", "Wireframing", "Prototyping"],
-    roles: ["UI Designer", "UX Researcher", "Product Designer"],
-    level: "Beginner friendly",
-  },
-  {
-    id: 3,
-    title: "Artificial Intelligence",
-    category: "Technology",
-    icon: "⌘",
-    color: "mint",
-    description:
-      "Explore intelligent systems, machine learning, and the future of automation.",
-    skills: ["Python", "Machine Learning", "Data"],
-    roles: ["AI Engineer", "ML Engineer", "AI Research Assistant"],
-    level: "Build your foundations",
-  },
-  {
-    id: 4,
-    title: "Data Analytics",
-    category: "Data",
-    icon: "▥",
-    color: "butter",
-    description:
-      "Turn raw information into useful insights that support better decisions.",
-    skills: ["Excel", "SQL", "Python"],
-    roles: ["Data Analyst", "Business Analyst", "BI Analyst"],
-    level: "Beginner friendly",
-  },
-  {
-    id: 5,
-    title: "Digital Marketing",
-    category: "Business",
-    icon: "↗",
-    color: "rose",
-    description:
-      "Help brands grow through digital campaigns, content, and audience research.",
-    skills: ["SEO", "Content Strategy", "Analytics"],
-    roles: ["SEO Specialist", "Content Marketer", "Social Media Manager"],
-    level: "Beginner friendly",
-  },
-  {
-    id: 6,
-    title: "Cybersecurity",
-    category: "Technology",
-    icon: "⬡",
-    color: "blue",
-    description:
-      "Learn how to protect systems, networks, and information from digital threats.",
-    skills: ["Networking", "Linux", "Security Basics"],
-    roles: ["Security Analyst", "SOC Analyst", "Security Engineer"],
-    level: "Build your foundations",
-  },
-];
-
-const categories = ["All", "Technology", "Design", "Data", "Business"];
 
 function Careers({ onNavigate }) {
   const [activeCategory, setActiveCategory] = useState("All");
@@ -262,7 +186,7 @@ function Careers({ onNavigate }) {
         </div>
 
         <div className="careers-categories" aria-label="Career categories">
-          {categories.map((category) => (
+          {careerCategories.map((category) => (
             <button
               key={category}
               className={
